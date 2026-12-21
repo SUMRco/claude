@@ -23,7 +23,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, posix, relative, resolve } from 'node:path';
 
 interface PluginSpec {
     name: string;
@@ -64,6 +64,7 @@ const REPO_ROOT = resolve(import.meta.dir, '..');
 const MARKETPLACE_REPO = 'SUMRco/claude';
 const SUMR_BIN = join(REPO_ROOT, 'node_modules', '.bin', 'sumr');
 const CLI_PACKAGE_JSON = join(REPO_ROOT, 'node_modules', '@sumrco', 'cli', 'package.json');
+const CLI_MODULES = join(REPO_ROOT, 'node_modules', '@sumrco', 'cli', 'ai', 'modules');
 const SRC_CLAUDE = join(REPO_ROOT, '.claude');
 const SKILL_FILENAME = 'SKILL.md';
 const JUNK_FILES = new Set(['.DS_Store', 'Thumbs.db']);
@@ -116,7 +117,8 @@ function matchesPrefix(name: string, prefixes: string[]): boolean {
 // The plugin namespaces everything as `<plugin>:<name>`, so the generated
 // `sumr-` prefix would read twice (`sumr:sumr-kontract-usage`). Strip it from
 // output names and rewrite every internal reference (frontmatter `name`,
-// agent `skills` lists, prose mentions) via the rename map.
+// agent `skills` lists, prose mentions) via the rename map; prose mentions of
+// an agent also get the plugin namespace (see `Renames.agentRefs`).
 function strippedName(name: string): string {
     return name.replace(/^sumr-/, '');
 }
@@ -125,20 +127,119 @@ function markerFor(spec: PluginSpec): string {
     return `Edit the source doc in ${spec.sourcePackage} and re-run scripts/import.ts in ${MARKETPLACE_REPO}.`;
 }
 
-function rewriteContent(content: string, spec: PluginSpec, renames: Map<string, string>): string {
-    let result = content.split(SOURCE_MARKER).join(markerFor(spec));
+interface Renames {
+    /** Old → stripped name, for every imported skill, agent, command and workflow. */
+    names: Map<string, string>;
+    /**
+     * Old agent name → `<plugin>:<stripped>`. Plugin agents register only under
+     * their namespaced name, and the Agent tool does not resolve a bare one, so
+     * prose and `subagent_type` mentions must carry the namespace. Frontmatter
+     * keeps the bare stripped name: it is the agent's own `name`, and an agent's
+     * `skills` list resolves bare names within its plugin.
+     */
+    agentRefs: Map<string, string>;
+}
+
+function replaceAll(text: string, map: Map<string, string>): string {
+    let result = text;
     // Longest names first so overlapping prefixes never mis-replace.
-    for (const [oldName, newName] of [...renames.entries()].sort((a, b) => b[0].length - a[0].length)) {
+    for (const [oldName, newName] of [...map.entries()].sort((a, b) => b[0].length - a[0].length)) {
         result = result.split(oldName).join(newName);
     }
     return result;
 }
 
-function copyMarkdownFile(src: string, dest: string, spec: PluginSpec, renames: Map<string, string>): void {
-    writeFileSync(dest, rewriteContent(readFileSync(src, 'utf8'), spec, renames));
+function splitFrontmatter(content: string): [string, string] {
+    const match = /^---\n[\s\S]*?\n---\n/.exec(content);
+    return match ? [match[0], content.slice(match[0].length)] : ['', content];
 }
 
-function copySkillDir(srcDir: string, destDir: string, spec: PluginSpec, renames: Map<string, string>): void {
+function rewriteContent(content: string, spec: PluginSpec, renames: Renames): string {
+    const [frontmatter, body] = splitFrontmatter(content.split(SOURCE_MARKER).join(markerFor(spec)));
+    return replaceAll(frontmatter, renames.names) + replaceAll(body, new Map([...renames.names, ...renames.agentRefs]));
+}
+
+// A command or agent is read as its text alone: nothing tells the model where
+// the file lives, so a relative link such as `../skills/x/references/y.md`
+// cannot be opened from a plugin installed under ~/.claude/plugins. Claude Code
+// expands `${CLAUDE_PLUGIN_ROOT}` in plugin agent and command bodies, so those
+// links are anchored to it. Skills keep relative links: Claude Code gives a
+// loaded skill its base directory.
+const RELATIVE_LINK_RE = /\]\((?![a-z][a-z0-9+.-]*:|#|\/|\$\{)([^)\s]+)\)/gi;
+
+function anchorLinks(content: string, dir: string): string {
+    return content.replace(RELATIVE_LINK_RE, (_match, target: string) => {
+        const resolved = posix.normalize(posix.join(dir, target));
+        if (resolved.startsWith('..')) fail(`Link ${target} in ${dir}/ points outside the plugin`);
+        return `](\${CLAUDE_PLUGIN_ROOT}/${resolved})`;
+    });
+}
+
+function copyMarkdownFile(src: string, dest: string, spec: PluginSpec, renames: Renames, anchorDir?: string): void {
+    const content = rewriteContent(readFileSync(src, 'utf8'), spec, renames);
+    writeFileSync(dest, anchorDir ? anchorLinks(content, anchorDir) : content);
+}
+
+// Playbook moves `<!-- agents-md:* -->` blocks out of skills and into AGENTS.md.
+// A plugin has no AGENTS.md, so the block would be lost, leaving its heading
+// empty. Put each block's text back under its heading.
+interface AgentsMdBlock {
+    source: string;
+    heading: string;
+    text: string;
+}
+
+const AGENTS_MD_BLOCK_RE = /<!--\s*agents-md:([a-z-]+)[^>]*-->([\s\S]*?)<!--\s*\/agents-md:\1\s*-->/g;
+
+function agentsMdBlocks(): AgentsMdBlock[] {
+    const blocks: AgentsMdBlock[] = [];
+    const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const path = join(dir, entry.name);
+            if (entry.isDirectory()) walk(path);
+            else if (entry.name.endsWith('.md')) {
+                const content = readFileSync(path, 'utf8');
+                for (const match of content.matchAll(AGENTS_MD_BLOCK_RE)) {
+                    const before = content.slice(0, match.index);
+                    const heading = [...before.matchAll(/^#{1,6} .+$/gm)].at(-1)?.[0];
+                    const source = relative(CLI_MODULES, path);
+                    if (!heading) fail(`agents-md block in ${source} has no heading to restore it under`);
+                    const text = (match[2] ?? '').trim();
+                    if (RELATIVE_LINK_RE.test(text)) fail(`agents-md block in ${source} has a relative link, which cannot be restored as is`);
+                    RELATIVE_LINK_RE.lastIndex = 0;
+                    blocks.push({ heading, source, text });
+                }
+            }
+        }
+    };
+    if (existsSync(CLI_MODULES)) walk(CLI_MODULES);
+    return blocks;
+}
+
+function restoreAgentsMdBlocks(pluginDir: string, blocks: AgentsMdBlock[], spec: PluginSpec, renames: Renames): void {
+    const files: string[] = [];
+    const walk = (dir: string): void => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const path = join(dir, entry.name);
+            if (entry.isDirectory()) walk(path);
+            else if (entry.name.endsWith('.md')) files.push(path);
+        }
+    };
+    walk(join(pluginDir, 'skills'));
+    for (const block of blocks) {
+        const text = rewriteContent(block.text, spec, renames);
+        const escaped = block.heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const emptySection = new RegExp(`^${escaped}\\n\\s*(?=^#{1,6} |(?![\\s\\S]))`, 'm');
+        for (const file of files) {
+            const content = readFileSync(file, 'utf8');
+            if (!content.includes(block.heading) || content.includes(text)) continue;
+            if (!emptySection.test(content)) fail(`agents-md block from ${block.source} was dropped from a non-empty section "${block.heading}" in ${relative(REPO_ROOT, file)}; restore it by hand in scripts/import.ts`);
+            writeFileSync(file, content.replace(emptySection, () => `${block.heading}\n\n${text}\n\n`));
+        }
+    }
+}
+
+function copySkillDir(srcDir: string, destDir: string, spec: PluginSpec, renames: Renames): void {
     mkdirSync(destDir, { recursive: true });
     for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
         if (JUNK_FILES.has(entry.name)) continue;
@@ -155,10 +256,12 @@ function copySkillDir(srcDir: string, destDir: string, spec: PluginSpec, renames
 }
 
 /** Collect old → stripped names for every artifact this plugin will import. */
-function buildRenameMap(spec: PluginSpec): Map<string, string> {
+function buildRenameMap(spec: PluginSpec): Renames {
     const renames = new Map<string, string>();
-    const add = (name: string): void => {
+    const agentRefs = new Map<string, string>();
+    const add = (name: string, isAgent = false): void => {
         const next = strippedName(name);
+        if (isAgent) agentRefs.set(name, `${spec.name}:${next}`);
         if (next === name) return;
         const clash = [...renames.entries()].find(([o, n]) => n === next && o !== name);
         if (clash) fail(`Rename collision: ${name} and ${clash[0]} both map to ${next}`);
@@ -179,10 +282,10 @@ function buildRenameMap(spec: PluginSpec): Map<string, string> {
         const srcDir = join(SRC_CLAUDE, dir);
         if (!existsSync(srcDir)) continue;
         for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
-            if (entry.isFile() && entry.name.endsWith(ext) && matchesPrefix(entry.name, spec.prefixes)) add(entry.name.slice(0, -ext.length));
+            if (entry.isFile() && entry.name.endsWith(ext) && matchesPrefix(entry.name, spec.prefixes)) add(entry.name.slice(0, -ext.length), dir === 'agents');
         }
     }
-    return renames;
+    return { agentRefs, names: renames };
 }
 
 interface ImportedCounts {
@@ -230,7 +333,7 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
         for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
             if (!entry.isFile() || !entry.name.endsWith('.md') || !matchesPrefix(entry.name, spec.prefixes)) continue;
             mkdirSync(join(pluginDir, dir), { recursive: true });
-            copyMarkdownFile(join(srcDir, entry.name), join(pluginDir, dir, strippedName(entry.name)), spec, renames);
+            copyMarkdownFile(join(srcDir, entry.name), join(pluginDir, dir, strippedName(entry.name)), spec, renames, dir);
             counts[key] += 1;
         }
     }
@@ -245,6 +348,8 @@ function importPlugin(spec: PluginSpec, version: string): ImportedCounts {
             counts.workflows += 1;
         }
     }
+
+    restoreAgentsMdBlocks(pluginDir, agentsMdBlocks(), spec, renames);
 
     // Listing assets: the plugin root (outDir) must carry its own icon and
     // LICENSE — the Claude directory reads them from the plugin, not the repo.

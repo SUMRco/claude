@@ -23,7 +23,22 @@ an agent reads only the stage it is in. Where this overview summarizes a rule, t
 
 ## Mission Issue Routing
 
+When the user mentions an issue, ticket, work item, tracker URL, or bare work-item ID, apply the
+Mission workflow before repository-specific planning guidance. Run `sumr mission providers --json`
+and `sumr mission flow export --json` before interpreting the identifier. Use the configured
+provider's identifier rules and capabilities; never guess a provider or key prefix from a number.
 
+Check `sumr mission status <issue-key>` for existing Mission work before drafting a plan or editing
+code. If no Mission exists, start it with `sumr mission start --issue <provider-id> --title "<title>"`,
+selecting `--tracker <work-provider>` when the repository has none configured. Use the normalized
+Mission key returned by the command for subsequent operations.
+
+Gather the complete issue context through `sumr mission sync <issue-key>` when the provider supports
+it, or record gathered context with `sumr mission sync <issue-key> --from <file>` when it does not.
+Keep durable plans and handoffs in Mission, not duplicate scratch tracking files.
+Draft with `sumr mission plan <issue-key> --from <file>` and follow the configured flow.
+Stop the Mission at its human and ask gates, park it, and move to other ready work in your goal (a worker holding one Mission reports the wait instead); drafting a plan never approves it, and approval requires the separate
+revision/fingerprint-bound `sumr mission approve` action.
 
 ## Configured Providers
 

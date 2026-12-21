@@ -31,7 +31,7 @@ Do not create a worktree.
 Do not edit application code.
 ```
 
-Use the `mission-planner` agent when the channel supports custom agents.
+Use the `sumr:mission-planner` agent when the channel supports custom agents.
 
 ## Steps
 

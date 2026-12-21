@@ -6,7 +6,7 @@ Give the user an interactive visual plan next to the Markdown approval presentat
 needs both to decide whether to approve.
 
 In Claude Code the visual plan is an Artifact, built and published by the
-`mission-visual-planner` subagent.
+`sumr-mission:mission-visual-planner` subagent.
 
 ## Core rules
 
@@ -93,7 +93,7 @@ Use only the views the plan has content for.
 
 ## Build and publish
 
-1. Delegate to the `mission-visual-planner` subagent with the plan JSON path, an output HTML
+1. Delegate to the `sumr-mission:mission-visual-planner` subagent with the plan JSON path, an output HTML
    path in your scratchpad, and, for a later revision, the existing Artifact link.
 2. The subagent writes, checks, and publishes the Artifact and returns its link. You do not need to
    read the HTML.

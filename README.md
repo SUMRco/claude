@@ -88,8 +88,18 @@ is no separate publish/upload step.
 
 Inside the plugin every artifact drops the redundant `sumr-` prefix (the
 plugin already namespaces): skills surface as `sumr:kontract-usage`, commands
-as `/sumr:mission-cycle`, agents as `kontract-spec-author`, and internal
-cross-references are rewritten to match.
+as `/sumr:mission-cycle`, agents as `sumr:kontract-spec-author`, and internal
+cross-references are rewritten to match. The import also adapts what a plugin
+needs and a repository channel does not:
+
+- Prose and `subagent_type` mentions of an agent carry the plugin namespace
+  (`sumr:mission-planner`), the only name the Agent tool resolves.
+- Relative links in agents and commands are anchored to
+  `${CLAUDE_PLUGIN_ROOT}`, because nothing tells the model where an installed
+  plugin lives. Skills keep relative links: a loaded skill comes with its base
+  directory.
+- `agents-md` blocks, which Playbook moves out of skills into `AGENTS.md`, are
+  put back under their headings, since a plugin ships no `AGENTS.md`.
 
 ### One-time machine setup
 

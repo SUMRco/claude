@@ -50,7 +50,7 @@ run at once by default, below Codex's `max_threads = 6`.
 
 - **Subagent nesting.** Claude Code lets a subagent spawn subagents, up to a depth limit, by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`); Codex does not
   (`max_depth = 1`). Neither changes the rule above: the orchestrator is the top-level session, and a planner never launches another agent.
-- **Claude Code.** Launch each planner with the Agent tool and `subagent_type: mission-planner`, several in one message so they run at the same time,
+- **Claude Code.** Launch each planner with the Agent tool and `subagent_type: sumr:mission-planner`, several in one message so they run at the same time,
   and read each completion notice. Workers follow the host table of `resources/stage-orchestration.rf.md`.
 - **Codex.** Launch each planner with `spawn_agent`, with the planner role's instructions in its message, wait with `wait_agent` and finish each with
   `close_agent`, within `max_threads = 6`. Parallel planners are outside the limit below, because each writes only its own Mission's plan.

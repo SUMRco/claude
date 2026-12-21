@@ -23,7 +23,7 @@ Apply the generated **mission-workflow** skill before acting.
 
 ## Rules
 
-- Read the [Visual Plan](../skills/mission-workflow/references/visual-plan.rf.md) reference first. Follow its core rules, overview,
+- Read the [Visual Plan](${CLAUDE_PLUGIN_ROOT}/skills/mission-workflow/references/visual-plan.rf.md) reference first. Follow its core rules, overview,
   view table, traceability, visual language, and quality bar.
 - Use only the plan JSON. Do not add scope, tasks, risks, or decisions.
 - Write one file with inline CSS and JavaScript. Load no external scripts, and load fonts only from
