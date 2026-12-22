@@ -1,7 +1,7 @@
 {
     "name": "@sumr/plugin-claude",
     "private": true,
-    "packageManager": "bun@1.4.5",
+    "packageManager": "bun@1.5.0",
     "description": "Claude Code plugin marketplace for SUMR CLI module guidance (Playbook, Kontract, Mission).",
     "scripts": {
         "import": "bun run scripts/import.ts",
@@ -10,7 +10,7 @@
         "validate": "claude plugin validate . && claude plugin validate dist && claude plugin validate directory"
     },
     "engines": {
-        "bun": ">=1.4.5"
+        "bun": ">=1.5.0"
     },
     "devDependencies": {
         "@sumrco/cli": "0.7.0"
