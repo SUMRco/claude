@@ -10,7 +10,10 @@ In Claude Code the decision brief is an Artifact that collects the person's choi
 
 ## When to publish
 
-- When `sumr mission next --for agent --all` offers no ready work and questions wait.
+- When questions wait and no work in the assigned goal can advance: no `ready_work` item of `sumr mission inbox --json`
+  belongs to the goal, and its run, if it has one, offers no action. An item whose scope budget has passed, or that another agent
+  claimed, does not count as ready, and neither does a run whose driver halted over a process that only a person can stop or check; a `pr_creation` item does while the active autonomy grant names `pr_creation`, unless `run drive` worked on its Mission. Work outside the goal, such as what
+  `sumr mission next --for agent --all` offers from other repositories, does not delay the brief.
 - Before finishing a Mission, so no assumption ships unconfirmed.
 - When a Mission reaches the cap of 10 unresolved questions.
 - When the owner asks.

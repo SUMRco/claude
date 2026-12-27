@@ -35,12 +35,14 @@ When a mission starts, the active flow is snapshotted into mission state. Later 
 
 The `standard-delivery` and `full-delivery` presets advance `pr.prepare` with `auto`, because the PR preview is a local file; `pr.create` stays `human`. A `sumr.yaml` that lists explicit `steps`, including one written by `flow use` or `init`, keeps its own `advance` until you re-run `flow use` or edit the step.
 
-The `standard-delivery` and `full-delivery` presets end with `pr.ready` (`manual`) and then `branch.cleanup`
-(`human`) after `pr.create`, and `full-delivery` closes with `mission.close` after them. Missions already started keep the flow
+The `standard-delivery` and `full-delivery` presets put `pr.ready` (`manual`) and then `branch.cleanup`
+(`human`) after `pr.create`. Missions already started keep the flow
 they recorded, and a `sumr.yaml` that lists explicit `steps` keeps exactly those steps. Add
 `- uses: branch.cleanup` with `advance: human` to opt in, or set `enabled: false` on it to skip the
 step for a repository whose provider cannot report merged pull requests and workflow runs.
-The same presets add `cleanup.inventory` (`human`) after `branch.cleanup`, before `mission.close`. Add
+All delivery presets include `cleanup.inventory` (`human`) before close. In `basic` it follows the
+required `quality.gate` (`manual`), with no PR or branch cleanup. In standard and full delivery it
+follows `branch.cleanup`. Standard leaves close implicit. Planning-only has no inventory. Add
 `- uses: cleanup.inventory` with `advance: human` to an explicit `steps` list to opt in, or set `enabled: false` on it to skip it.
 Add `- uses: pr.ready` with `advance: manual` between `pr.create` and `branch.cleanup` in the same way
 to hold a mission to the pull request being ready. A repository configured with `flow use` before the
@@ -166,6 +168,13 @@ and `--yes` (move) bring that state into the shared store.
 No configuration key grants autonomy. A key in `sumr.yaml` can be edited by anyone who can commit, an agent included,
 so an autonomy grant lives only in the repository's `autonomy-grants.json` in the shared Mission store, written by
 `sumr mission autonomy approve` with a fingerprint, an approver and an expiry. See the safety boundaries.
+
+A grant that names `pr_creation` records these values when the owner approves it: `mission.git.baseBranch` (or origin's default
+branch when that is not set), the branches of `mission.release.stages`, the enabled `mission.flow` steps, and `mission.scope.budget`. It opens
+pull requests only into that recorded base. When `sumr.yaml` says anything else later, on the work branch or anywhere, the grant refuses
+and the owner decides; revoke it and approve a new one after a wanted change. The same goes for a Mission with a `mission scope budget`
+decision. The base is never the branch of a later release stage, so
+set `baseBranch` when origin's default branch is a release branch such as `main`; without it the preview refuses the scope.
 
 ## Workspaces
 
@@ -303,3 +312,8 @@ mission:
   `sumr mission scope show <issue-key>` prints the budget, the spend, and one history, oldest first,
   of owner decisions and base branches a claim replaced or dropped; `status` prints the same when the
   Mission has a budget.
+- The current `spent` line counts **active task hours**, not time since the first claim. A decision's
+  `spent then` value keeps the hours recorded with it. Decisions recorded before Mission counted active
+  hours hold **wall-clock hours**, yet both outputs label every value `active h` and the record does not
+  say which clock it used. Quote an older value as recorded, say that its clock is unknown, and do not
+  compare it with current spend or recalculate the owner's decision.

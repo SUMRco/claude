@@ -5,6 +5,8 @@
 Prepare PR content safely:
 
 ```bash
+# After the plan's Validation checks pass once on the final head:
+sumr mission verify record <issue-key> --from mission-receipt.json
 sumr mission pr <issue-key> --preview
 # Edit the generated preview, then:
 sumr mission pr <issue-key> --accept-preview
@@ -45,8 +47,10 @@ could break and for whom, and how to undo it.
 
 When the Mission has recorded questions, the generated body adds the sections `Assumptions to confirm`, `Questions waiting on a
 person` and `Overridden assumptions`, each only when it has items, with the command that answers each one. Question text appears
-as inline code with local paths removed. Publish the decision brief (`resources/decision-brief.rf.md`) and have a person answer
+as inline code with local paths removed. Publish the decision brief and have a person answer
 before the preview is accepted, so the body names no unconfirmed assumption.
+
+[Mission Decision Brief](decision-brief.rf.md)
 
 Do not paste machine-local paths, screenshots under `/private/tmp`, `.sumr-cache` artifact paths,
 home-directory paths, raw commit logs, or raw diff stats into the public PR body. Mission can keep
@@ -57,7 +61,14 @@ separate them as required support work, follow-up work, or a different PR. Do no
 changes look like part of the issue fix.
 
 Only create draft or ready PRs after the placeholder-free preview is accepted, all configured
-evidence gates pass, and the external write receives explicit approval.
+evidence gates pass, a passing Mission verification receipt matches the exact current HEAD, and the
+external write receives explicit approval: a prompt, the previewed fingerprint, or an active autonomy grant that names
+`pr_creation` (`sumr mission autonomy show`), used with `--grant <grant-id>`. For a grant, accept the validation and quality
+reports and the preview on the final head with a clean tree, after the grant was approved; one accepted before it or at another commit
+does not count. A grant never covers a Mission that `run drive` worked on, so ask the person for that one. Run that command without a short time limit, because the repository's pre-push hook runs inside it. Record that receipt once, from the plan's Validation
+checks on the final head, before `--preview`: `sumr mission verify record <issue-key> --from mission-receipt.json`.
+`--accept-preview` refuses without it, because a receipt recorded later changes the Mission revision and makes the
+accepted preview stale. Recording an existing pull request with `pr --reconcile` needs the same receipt.
 
 After the PR is merged and its deployment workflows succeed, `branch.cleanup` is the next step in
 the delivery presets. Preview it with `sumr mission cleanup <issue-key>`; it deletes the merged
@@ -111,11 +122,12 @@ as the branch moves on. Mission records evidence and gates, it does not edit cod
 `sumr mission reopen` is for a QA rejection: it drops the validation and quality reports. What clears the
 recorded pull request is a new validation or quality report, a changed plan, or `sumr mission task reopen`
 (which also clears the finish disposition), and `pr status` then says Mission records no pull request.
-Walk the delivery again to `pr --create`, which needs approval (a prompt, or its previewed fingerprint): the reports, the preview,
+Walk the delivery again to `pr --create`, which needs approval (a prompt, its previewed fingerprint, or a grant that names `pr_creation`): the reports, the preview,
 `--accept-preview`. The findings Mission imported and their resolutions stay, and the
 next `pr status` judges them at the new head. A changed plan also clears the last readiness reading, so run `pr status` again
 after `pr --create`. If the provider already has a pull request open for the
-branch, tell the person instead of working around it.
+branch, `--create --grant` pushes to it and creates none, but only when a grant pushed that branch before; otherwise, and without a
+grant, tell the person instead of working around it.
 
 Findings:
 

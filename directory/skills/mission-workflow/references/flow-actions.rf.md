@@ -54,6 +54,9 @@ remain truthful evidence but do not permit progression to remote PR creation.
 
 `branch.check` must confirm the implementation branch before claim or PR work. Use any stored Mission branch or claim branch as the default branch. If the current checkout differs, switch to the stored branch or ask before intentionally reclaiming the Mission. Check local and remote branches and open PRs for the issue key when those tools are available.
 
+`pr.create` is a person's step. An active autonomy grant that names `pr_creation` authorizes it: run `pr <key> --create --grant <grant-id>`
+once the preview is accepted. A grant never covers a Mission that `run drive` worked on: the person approves that one.
+
 `pr.ready` runs after `pr.create` and before `branch.cleanup` in the `standard-delivery` and
 `full-delivery` presets, with `manual` advance. It is done when the latest status Mission recorded
 with `sumr mission pr status <issue-key>` is `ready`, is for this mission's pull request, is at the
@@ -87,21 +90,26 @@ completes the step. A `partial` run, which leaves an action for the human, does 
 existed has no `branch.cleanup` step. Providers that cannot report merged pull requests and
 workflow runs block the step and print manual instructions.
 
-`cleanup.inventory` runs after `branch.cleanup` and before `mission.close` in the `standard-delivery` and
-`full-delivery` presets, with `human` advance. `sumr mission cleanup <issue-key> --inventory` previews what the
+`cleanup.inventory` is a human decision before close in every delivery preset. In `basic` it follows
+`quality.gate`, without a PR or branch cleanup. In `standard-delivery` and `full-delivery` it follows
+`branch.cleanup`. `sumr mission cleanup <issue-key> --inventory` previews what the
 Mission left behind, every item checked, with a fingerprint: its Mission-owned worktree, its local branches that
-nothing else holds, the drive attempt folders of runs that ended, and abandoned staging files in the Mission store.
+nothing else holds, the drive attempt folders of runs that ended, abandoned staging files in the Mission store,
+and private scratch folders, files and one-off scripts. The JSON preview returns `scratchDir` when safe to use.
+The fingerprint binds the scratch entries to their identities and file contents. Keeping a folder preserves
+all its contents; keeping an item also preserves its parents. Outside temporary paths are for manual review only.
 Run again with `--yes --fingerprint <fingerprint>` to remove what is still checked; `--keep <ids>` leaves items
 alone and `--keep-all` keeps everything, which is a recorded decision too. Nothing is forced: a worktree with changes, a
-branch git does not consider merged, and an attempt folder whose run is open or not known to have ended are skipped
-with the reason. A selected item that was skipped or failed leaves the record incomplete, so the step stays open and
+branch git does not consider merged, and an attempt folder whose run is open or not known to have ended, or that alone
+shows that `run drive` worked on the Mission, are skipped with the reason. A selected item that was skipped or failed leaves the record incomplete, so the step stays open and
 the command exits 1 until a later run removes it or the owner keeps it. A fully removed or kept-all record completes the
 step. Missions keep the flow they recorded, so a mission started before this action existed has no
 `cleanup.inventory` step.
 
 Do not skip directly to implementation when `plan.approve` is pending. A remote PR requires every
-accepted evidence item enabled by the flow and accepted `Clean` quality in every flow, including one
-without `quality.gate`; preview remains local and safe.
+accepted evidence item enabled by the flow, accepted `Clean` quality in every flow, including one
+without `quality.gate`, and a passing Mission verification at the exact current HEAD: the plan's
+Validation checks run once on the final head. Preview remains local and safe.
 
 For every non-abandoned close, `mission.close` requires accepted `Clean` quality regardless of flow
 configuration, plus whole-mission validation. It also requires exact-HEAD Mission verification
@@ -110,7 +118,7 @@ that step unless the disposition is `branch_kept`, when it enables `cleanup.inve
 step too, except for an `abandoned` disposition. Disabling or omitting `quality.gate` does not weaken this
 invariant. There is no force bypass.
 
-A Mission on `basic` or a custom flow without `quality.gate` therefore records quality before remote PR
+A Mission on a saved or custom flow without `quality.gate` still records quality before remote PR
 creation or close: run `sumr mission report <issue-key> --type quality --from quality.md --accept` with a
 `Clean` decision. When that report is missing, `sumr mission next` names it before the PR preview, PR
 creation, and close. Record it before preparing the preview, from the claimed branch: recording a report

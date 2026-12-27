@@ -5,11 +5,11 @@
     "": {
       "name": "@sumr/plugin-claude",
       "devDependencies": {
-        "@sumrco/cli": "0.7.0",
+        "@sumrco/cli": "0.8.0",
       },
     },
   },
   "packages": {
-    "@sumrco/cli": ["@sumrco/cli@0.7.0", "", { "os": [ "linux", "darwin", ], "cpu": [ "x64", "arm64", ], "bin": { "sumr": "index.js", "_sumr": "bin/_sumr", "_sumr_cli": "index.js" } }, "sha512-1SDx8px99GBdKAiAiwyc6iofF861pIASyQjVQkOVa3fhVINYRUAXf9m41CoHFpdmyYRRVvrr7iTDEVx33LeZsQ=="],
+    "@sumrco/cli": ["@sumrco/cli@0.8.0", "", { "os": [ "linux", "darwin", ], "cpu": [ "x64", "arm64", ], "bin": { "sumr": "index.js", "_sumr": "bin/_sumr", "_sumr_cli": "index.js" } }, "sha512-AVpodE9lU9yCBFrPhXotaJGJlBShTDZNa3ke91aNXUxh5OiirFQObgC6ckIZEBjuRrsv+yKyaWfgljf5SCB9Dw=="],
   }
 }

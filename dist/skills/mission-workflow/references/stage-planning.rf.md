@@ -44,10 +44,23 @@ conversation or native approval surface:
 9. The returned approval controls.
 
 Do not present an approval control when `approval.eligible` is false. Unresolved product decisions
-and contradictions block approval; resolve them and register a revised plan first. Clients must use
-the command and argument array returned in `approvalPrompt.controls`, rather than reconstructing an
-unbound approval command. Discover all draft plans in the current repository with
-`sumr mission approvals pending --json`; render each complete presentation.
+and contradictions block approval; show the blockers, ask for the missing input, and register a
+revised plan once resolved.
+
+Once the plan is eligible and any required scope choices are settled, offer **Approve** and
+**Cancel** using the host's native choice control when available. Otherwise, ask for an explicit
+approval or cancellation in chat. Name the issue and revision in the choice, and bind it to the full
+fingerprint shown in the review. Show the returned control as review details, not as a command the
+reviewer must copy or run.
+
+Only a submitted approval authorizes the next step. A preselected option, silence, cancellation, or
+tool permission does not. For a single plan, run the exact command and argument array from the
+reviewed `approvalPrompt.controls` in the owning checkout, when the mode and permissions allow it. If the
+reviewed plan changes, present it again and get fresh approval. Plan approval does not authorize
+workspace creation, claim, PR creation, deployment, or any other gate.
+
+Discover all draft plans in the current repository with `sumr mission approvals pending --json`;
+render each complete presentation.
 
 For several plans in one sitting, after the person chooses, write their exact revisions, fingerprints and kept scope into a
 manifest outside the checkout (`{"version":1,"entries":[{"mission","revision","fingerprint","keepScope"?}]}`, at most 50 entries) and
@@ -109,6 +122,10 @@ subsections, written as list items, inside each `### Task N` and inside the Vali
 - Sign in to staging and click Export.
 ```
 
+- Each task's `### Automated checks` are targeted: the test files that cover the task, typecheck and lint. Name the test
+  files. A worker runs them before it submits the task.
+- The full check, such as `bun run check`, appears only under Validation. It runs once per Mission, on the final head,
+  before the pull request; `plan show` warns when a task lists it.
 - Mission-level checks go under that Validation section only; a differently named section, such as `## Test plan`, is ignored.
 - Both subsections are optional, and `None.` marks an empty list. A plan without them registers and approves as before.
 - A manual check is one only a person can do: a sign-in, a physical device, a page behind the owner's account, or a

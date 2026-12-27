@@ -10,14 +10,18 @@ Use this workflow after implementation and validation evidence exists.
 
 1. Run `sumr mission status <key>`.
 2. Confirm the current branch is not protected.
-3. Run `sumr mission pr <key> --preview`.
+3. Run the plan's Validation checks once on the final head and record the Mission receipt with
+   `sumr mission verify record <key> --from mission-receipt.json`. `--accept-preview` refuses without it.
+   Then run `sumr mission pr <key> --preview`.
 4. Review and edit the generated PR body for scope drift, local-only paths, raw commit logs, and raw diff stats.
 5. Remove or split unrelated dependency, audit, tooling, infrastructure, or cleanup changes unless they are required for the issue.
 6. Record the reviewed body with `sumr mission pr <key> --accept-preview`.
 7. Ask before `--create-draft` or `--create`. Without a terminal, run the command once to print the
    creation preview and its fingerprint, show the person that preview, and only after they approve it run
    the command again with `--yes --fingerprint <fingerprint>`. If the pull request was already merged from this branch at
-   HEAD, either command records it without pushing or creating anything.
+   HEAD, either command records it without pushing or creating anything. When the active autonomy grant names `pr_creation`
+   (`sumr mission autonomy show`), run the command with `--grant <grant-id>` instead of asking, without a short time limit; when it
+   refuses, ask.
 
 A pull request that waits on a person (approval to create or push, or a reviewer) parks that Mission, not the goal: record it
 and continue with other ready work in the goal you were given, and end a turn only when none remains.

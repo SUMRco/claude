@@ -54,24 +54,54 @@ If a worktree was used, record path, branch, target branch, changed files, confl
 status. Workspace provenance is protective evidence, not permission for Mission to switch branches,
 delete files, remove a worktree, merge, or push.
 
+## Temporary folders and scripts
+
+Before creating disposable files, read `scratchDir` from `sumr mission cleanup <issue-key> --inventory --json`.
+The preview creates nothing. Use that exact private directory for temporary folders and one-off scripts.
+Create it with mode `0700` if absent. If the field is missing, do not guess a path, follow a link or change
+permissions to get past the check. Keep durable task submissions, reports, review evidence and secrets out of scratch.
+
+If a tool needs another location, note only the temporary paths you created in the task evidence or handoff.
+Report them to the top-level agent for manual review at closeout. Do not scan a shared temp directory or treat a
+project's `scripts/` or `tmp/` as disposable.
+
 ## The Task Loop
 
 Each task runs its own loop before the next one starts:
 
 1. `task start`.
-2. Implement, then commit. Run the narrow checks that cover the change while you work.
+2. Implement, then commit. Run the targeted checks that cover the change while you work.
 3. `task submit` with the implementation evidence.
-4. Run the full checks the plan names on the committed head, and record the verification receipt for it.
+4. Run the task's targeted checks on the committed head: the test files the task lists under `### Automated checks`, then
+   typecheck and lint. Record the task receipt for them.
 5. Get independent spec and quality reviews.
-6. Fix every blocking finding in a new commit, then `task submit` and record a receipt for it again; record
-   `finding resolve`, and get fresh passing reviews of the same kinds.
+6. Fix every blocking finding in a new commit, then `task submit`, run the same targeted checks and record a receipt again;
+   record `finding resolve`, and get fresh passing reviews of the same kinds.
 7. `task complete`.
+
+When every task is complete, run the plan's Validation checks, the full check, once on the final head, and record the
+Mission receipt (`sumr mission verify record <issue-key> --from mission-receipt.json`). PR preview acceptance, remote PR creation
+and close all need that receipt at the exact current HEAD. Never run the full suite per task or per fix: a task receipt covers the task's
+targeted checks, and the one full run covers the whole Mission.
 
 Run the task's automated checks yourself before you record the receipt. Never stop mid-flow to ask the owner for a manual
 check: continue with the next task and leave manual checks for the one late list, which `sumr mission status` and the PR
 body show.
 
-The flow steps `tasks.execute` and `tasks.review` are aggregates; `resources/flow-actions.rf.md` says when each completes.
+### Targeted checks
+
+- Run the test files the task lists, for example `bun test tests/export.test.ts`, plus the repository's typecheck and lint.
+- When the task lists no test files, `bun test --changed=<base branch> --parallel` finds the tests that import what the
+  Mission changed. Name the base: without it, `--changed` compares against the working tree, and on a committed head it
+  runs nothing and still exits 0. A run of zero tests is not evidence.
+- Treat `--changed` as a discovery aid. A change to a widely imported file can select most of the suite, so when it selects
+  more than about 20 files, run the files that test the changed behaviour instead. Pass no file arguments with it: Bun keeps
+  only the listed files that the change affects.
+- Also search `tests/` for the symbols and wording you changed. A test can assert on output it never imports directly.
+- When a Stop hook or quality gate asks for command evidence and a passing Mission receipt already covers the current HEAD
+  (`sumr mission verify list <issue-key> --json`), cite that receipt instead of running the full suite again.
+
+The flow steps `tasks.execute` and `tasks.review` are aggregates; [Mission Flow Actions](flow-actions.rf.md) says when each completes.
 They never replace the loop above.
 
 | Role | Does | Never |
@@ -108,7 +138,9 @@ A decision you would stop for becomes a question; you keep working. A question n
 - When a parked question is answered or withdrawn, the task owner unblocks the task (`sumr mission task unblock`) and applies the
   answer. An answer that overrides an assumption is applied with `sumr mission task reopen`. Answering never does either.
 - A Mission holds at most 10 unresolved questions. At the cap, publish the decision brief
-  (`resources/decision-brief.rf.md`) and move on to other work.
+  and move on to other work.
+
+[Mission Decision Brief](decision-brief.rf.md)
 
 ## Hand Off a Submitted or Completed Task
 
@@ -174,8 +206,8 @@ lock-recovery procedure. Never repair ownership or history by editing private st
 ## Test-Driven Slices
 
 Work one behavior at a time. Write a test that fails for the right reason, make it pass, then refactor. Assert expected
-values derived independently of the code, at the smallest real boundary that proves the behavior; the Devkit testing
-standard decides that boundary.
+values derived independently of the code, at the smallest real boundary that proves the behavior. Use the repository's testing
+standard to choose that boundary.
 
 ## Debugging
 

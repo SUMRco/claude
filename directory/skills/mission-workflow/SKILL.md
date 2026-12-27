@@ -83,6 +83,7 @@ sumr mission autonomy preview --scopes <list> --expires-in-days <1-14> --reason 
 sumr mission autonomy approve --scopes <list> --expires-in-days <days> --reason <text> --fingerprint <sha256>
 sumr mission autonomy revoke <grant-id> --reason <text>
 sumr mission workspace create <issue-key> --grant <grant-id>
+sumr mission pr <issue-key> --create --grant <grant-id>
 sumr mission claim <issue-key> --agent <actor> --workspace-owner <owner> --confirm-branch
 sumr mission task list <issue-key>
 sumr mission task start <issue-key> task-1 --actor <actor>
@@ -157,7 +158,7 @@ branches, merge, or mutate a work provider. There are two explicit bounded exter
 first is `pr --create-draft` and `pr --create`: after every PR safety gate passes, these commands need
 a person's approval before pushing and creating the remote PR: a prompt in a terminal, or elsewhere a
 creation preview whose fingerprint the person approves and the command then receives as
-`--yes --fingerprint <fingerprint>`. If the provider already merged a pull
+`--yes --fingerprint <fingerprint>`. An active autonomy grant that names `pr_creation`, passed as `--grant <grant-id>`, is that approval too. If the provider already merged a pull
 request from the Mission branch at the current HEAD, they record it instead, without asking or pushing.
 The second is `cleanup --yes`: after the pull request is merged, its deployment runs succeeded, and
 every other check passes, it removes the branch (and a recorded linked worktree) with git commands that never
@@ -174,15 +175,17 @@ force a change; the remote delete is pinned to the verified merged head with `--
   covers the question (see Autonomy grant below). While it waits, park it and move to other ready work (see the park rule
   below: park the Mission, not the goal).
 - **Trusted automation means exactly an active autonomy grant** (`sumr mission autonomy show`), and nothing else: not a
-  configuration key, a flag, a hook, or an agent's own judgment. A grant covers only four things: creating the
+  configuration key, a flag, a hook, or an agent's own judgment. A grant covers only the scopes it names: creating the
   workspace for an approved plan (`workspace create --grant`), pushing PR-feedback fixes to the Mission's own recorded
-  branch, re-approving a plan revision that changes no scope (`approve --grant`), and assuming reversible decisions. It
-  never covers merge, release, tracker writes, PR creation, cleanup, scope checkpoints, new plans, money or security.
+  branch, re-approving a plan revision that changes no scope (`approve --grant`), assuming reversible decisions, and, only
+  when the owner added `pr_creation`, pushing the work branch and creating its pull request from the accepted preview
+  (`pr --create --grant`), never for a Mission that `run drive` worked on. It never covers merge, release, tracker writes, cleanup, scope checkpoints, new plans, money or
+  security.
   The owner approves a grant; an agent never runs `sumr mission autonomy approve` without the owner's instruction in the
   conversation.
-- Treat `pr.create`, `branch.cleanup`, issue comments, issue transitions, merges, deploys, and other external mutations as human-approved actions only. Run `sumr mission cleanup <issue-key>` to preview; add `--yes` only after the human approves.
+- Treat `pr.create`, `branch.cleanup`, issue comments, issue transitions, merges, deploys, and other external mutations as human-approved actions only; an active autonomy grant that names `pr_creation` is that approval for `pr.create`. Run `sumr mission cleanup <issue-key>` to preview; add `--yes` only after the human approves.
 - Park the decision, never the goal: record a decision as a question (`sumr mission question ask`) and keep working; a person answers every waiting question at once from the decision brief. The delivery stage and the Decision Brief reference say how.
-- For many issues at once, follow the `orchestrate` workflow (`resources/workflows/orchestrate.cmd.md`): parallel planners, one approval sitting with `sumr mission inbox` and `approve --manifest`, a batch and a run, parked questions, and one decision brief. The orchestrator is the top-level session.
+- For many issues at once, follow the `orchestrate` workflow (Mission Orchestrate): parallel planners, one approval sitting with `sumr mission inbox` and `approve --manifest`, a batch and a run, parked questions, and one decision brief. The orchestrator is the top-level session.
 - Store durable plans, task facts, receipts, reviews, validation, PR previews, blockers, and
   handoffs in Mission state.
 - Treat generated plan/report templates as drafts. Only substantive accepted evidence satisfies a flow step.
@@ -209,7 +212,7 @@ force a change; the remote delete is pinned to the verified merged head with `--
 - Record a reversible choice under `## Assumptions` in the plan with its default; `Decisions Requiring Input` is for what
   is not reversible or touches money, security, an external or irreversible write, an owner-only action, or an acceptance
   criterion. Never assume those.
-- Run the plan's automated checks yourself. Never stop mid-flow to ask the owner for a manual check; gather manual checks
+- Run each task's targeted automated checks yourself, and the plan's Validation checks once on the final head. Never stop mid-flow to ask the owner for a manual check; gather manual checks
   into the one late list that `sumr mission status` and the PR body show (see the delivery and quality stages).
 - An approved plan needs no worktree question: claim and deliver as the plan and flow say.
 - Never combine plan creation with approval. Stop after the draft and wait for the separate
@@ -237,6 +240,10 @@ force a change; the remote delete is pinned to the verified merged head with `--
 - Record `finish` explicitly. `handoff_required` is nonterminal; delivered work requires
   `pr_created`, `merged`, or `branch_kept`, while `abandoned` requires an actor and reason.
 - `mission close` has no force bypass.
+- Before closing a delivery, show `sumr mission cleanup <issue-key> --inventory` and the separate list
+  of outside temporary paths. Only the owner decides what to remove.
+- At the end of delivery, including `basic`, the top-level agent follows **Delivery session wrap-up** in
+  the Closeout reference. Offer the optional pre-archive check once per session across all Missions.
 - To deliver several approved Missions at once, follow the orchestration stage: one controlling session drives a
   run of an approved batch, launches workers through its host's subagent tool, and gives each worker a lease for
   exactly one Mission. Mission launches host agent CLIs only from `run drive`, the headless driver, and only for a run whose controller credential the operator supplied.
@@ -270,4 +277,4 @@ sumr mission status <issue-key>
 | **Orchestration** | Running several approved Missions at once, dispatching subagent workers, or recovering an interrupted run |
 | **Quality** | Reviewing work, validating behavior, recording checks, or deciding whether PR preparation is safe |
 | **Pull Request** | Preparing a PR preview, writing a PR body, linking issue work, or asking whether to create a PR |
-| **Closeout** | Stopping mid-work, handing off, closing missions, cleaning cache, or recording blockers |
+| **Closeout** | Wrapping up a delivery session, handing off, closing Missions, cleaning cache, or recording blockers |
