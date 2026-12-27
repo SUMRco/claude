@@ -12,7 +12,7 @@ Use this workflow for normal issue delivery.
 issue.sync -> context.research(skipped) -> plan.create -> plan.approve(human) -> branch.check(ask) -> work.claim -> tasks.execute -> tasks.review -> validation.report -> quality.gate -> pr.prepare -> pr.create(human) -> pr.ready -> branch.cleanup(human) -> cleanup.inventory(human)
 ```
 
-Stop for human approval before implementation, before PR creation, and before branch cleanup. The PR preview is local, so
+Stop for human approval before implementation, before PR creation (unless a grant covers it, as below), and before branch cleanup. The PR preview is local, so
 `pr.prepare` advances without asking. Park a Mission that waits on a person and continue with other ready work
 (`sumr mission next --for agent --agent <actor>`); end a turn only when no ready work in the goal remains. A worker that holds one Mission reports the wait to its controller.
 An approved plan needs no worktree question.
@@ -21,6 +21,9 @@ In Claude Code, when the Artifact tool is available and the run plans one work i
 wants a visual plan Artifact. On yes, build it after registering the plan and before the approval
 presentation, as the Visual Plan reference in the mission-workflow skill explains.
 
+Ask before creating the pull request, unless the active autonomy grant names `pr_creation`: then run
+`sumr mission pr <key> --create --grant <grant-id>`, and ask when it refuses.
+
 After the pull request exists, `pr.ready` keeps the mission on it: run `sumr mission pr status <key>`,
 fix what it names, push the fix without asking only under an active autonomy grant that covers `pr_feedback_push` (to the Mission's recorded branch, never as a force push, never from a worker lease, naming the grant id in `pr feedback resolve --reason`), otherwise ask before pushing, run `pr status` again so each finding is read at the pushed
 head, resolve each review finding with `sumr mission pr feedback resolve`, and run `pr status` until it is
@@ -28,5 +31,9 @@ head, resolve each review finding with `sumr mission pr feedback resolve`, and r
 instructions. `finish pr_created`, `finish merged`, `close`, and branch cleanup wait for that.
 
 When no ready work remains and questions wait, publish the decision brief (the Decision Brief reference in the mission-workflow skill) before stopping, and apply the answers file with `sumr mission question answer --from`.
+
+Use the Closeout reference of the mission-workflow skill for the owner's cleanup decision.
+Even without an explicit close step, the top-level agent follows **Delivery session wrap-up** there
+when the whole delivery session ends.
 
 ARGUMENTS: $ARGUMENTS

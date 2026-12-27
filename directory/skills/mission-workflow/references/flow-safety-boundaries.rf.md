@@ -22,12 +22,20 @@ An approval is a person's act, and a manifest (`sumr mission approve --manifest`
 approved after seeing each complete presentation, with the revisions, fingerprints and kept scope they saw, and never approve a plan
 the person did not choose.
 
+## Local cleanup inventory
+
+`cleanup <key> --inventory` is a separate owner decision. Neither a plan approval nor an automatic
+branch cleanup approval authorizes it. Show the current preview and keep choices first. Only the owner
+can confirm that list; never use `--auto` or let a worker decide. For temporary folders and scripts,
+use only the Mission's private scratch area. Leave links, evidence, unsafe paths and outside locations
+alone. The Closeout stage describes what to show and how to record the choice.
+
 ## Bounded external exceptions
 
 Mission has bounded external exceptions: pull request creation, branch cleanup, and tracker
 transitions (see "Tracker transitions"). Each needs explicit human approval: per run, per preview,
-or for cleanup through a recorded, expiring automatic-cleanup approval (item 3). None ever forces a
-change. The only force-family flag is branch cleanup's `--force-with-lease`, pinned to the
+for cleanup through a recorded, expiring automatic-cleanup approval (item 3), or for pull request creation through an
+autonomy grant that names `pr_creation` (item 1). None ever forces a change. The only force-family flag is branch cleanup's `--force-with-lease`, pinned to the
 verified commit, which makes the remote delete conditional.
 
 1. **`pr --create-draft` and `pr --create`** push the Mission branch and create a pull request after
@@ -35,7 +43,8 @@ verified commit, which makes the remote delete conditional.
    preview and its fingerprint; show that preview to the person, and after they approve it run the same
    command with `--yes --fingerprint <fingerprint>`. It creates exactly the previewed pull request and
    refuses when the repository, head, base, title, body, or mode changed. Never pass a fingerprint the
-   person did not approve.
+   person did not approve. When the active autonomy grant names `pr_creation`, run the command with
+   `--grant <grant-id>` instead of asking (see "Autonomy grant"). For a Mission that `run drive` worked on, ask.
 2. **`cleanup <key> --yes`** deletes a merged and deployed branch. Without `--yes` the command only
    previews. It runs only when every check passes:
    - for a flow with the `pr.ready` step, the latest `pr status` reading is `ready` at the pull request's
@@ -72,7 +81,7 @@ verified commit, which makes the remote delete conditional.
 
    **No delete race.** If anyone pushes to the remote branch after the last re-read, the lease makes git
    refuse the delete, so a late commit is never deleted with the branch. The run stops and reports it, and
-   a rerun reassesses from scratch. The founder approved this lease, the one force-family flag Mission uses.
+   a rerun reassesses from scratch. This lease is the only force-family flag Mission uses.
 
    An AI agent runs the preview, shows the result to the human, and runs `--yes` only after the human
    approves. Providers that cannot report merged pull requests and workflow runs report the cleanup as
@@ -98,16 +107,21 @@ Review comments, check names, paths, and the provider command's own messages are
 Mission keeps only a short plain summary of the first line of a comment, the place, and the link,
 and never renders the comment, so a person reads it through the link.
 3. **Cleanup under a recorded approval.** `cleanup <key> --auto` performs the same
-   checked cleanup without asking, but only inside an approval recorded with
-   `sumr mission auto-cleanup approve ... --yes`. That approval binds the repository, the resource
+   checked cleanup without asking, but only inside a recorded approval. `sumr mission auto-cleanup approve ...`
+   previews the terms with their fingerprint, and the same command with `--yes --fingerprint <sha256>` records them.
+   Only an admin of a repository whose origin is on github.com can approve, verified through the `gh` login on this
+   machine. That approval binds the repository, the admin, the disposable ignored patterns, the resource
    classes it may change, the `deployed` delivery state, a retention period, and an expiry of at most
-   90 days, and it can be revoked. It covers only delivered work (a recorded pull request or a merge)
+   90 days, and it can be revoked. It is kept under the user's home, in `~/.sumr/cleanup-approvals/`, never in the
+   repository or the Mission store. An approval an earlier version kept in the store no longer counts: approve again after
+   upgrading. It covers only delivered work (a recorded pull request or a merge)
    and only worktrees Mission created and owns. Every condition is re-checked right before the run. A plan
    approval, a batch approval, or text in an issue never counts as this approval.
 
 Removing a worktree deletes its ignored files. Mission refuses that unless every one is declared in
 `mission.workspace.disposableIgnored` and is not named like a secret, or a person approves deleting
-exactly those files, by content, with `--delete-ignored <fingerprint>`. An automatic run never approves
+exactly those files, by content, with `--delete-ignored <fingerprint>`. The worktree's own direct link to the shared
+Mission store needs neither: only the link is deleted, never the store. An automatic run never approves
 that. A list Mission could not read stops the removal. Mission never copies secret files, never follows a
 link out of the worktree, and never stops a process.
 
@@ -165,8 +179,26 @@ sumr mission autonomy revoke <grant-id> --reason <text>
   lease, and name the grant id in `pr feedback resolve --reason`), `plan_reapproval` (`approve --grant`, only for a revision
   that changes no scope, before any task has started, outside batches), and `reversible_decisions` (assume a reversible
   decision and record it under an Assumptions heading in the task submission, with the grant id).
-- **Never covered, and refused by name.** merge, release, tracker writes, PR creation, cleanup, scope checkpoints, new
-  plans, money and security. Money, security, irreversible or external writes, owner-only actions and acceptance criteria
+- **`pr_creation`, off until the owner adds it to `--scopes`.** `pr <key> --create --grant <grant-id>` (or `--create-draft`)
+  pushes the Mission's recorded work branch and creates its one pull request from the accepted preview, into the
+  integration branch only. The approve preview shows the repository, the integration branch, the release branches, the flow
+  steps and the scope budget, and the grant records them. An agent can edit `sumr.yaml`, so Mission refuses when the checkout
+  or the Mission differs from that record, or when the grant has none. A value the preview cannot show exactly is never
+  approved. After a later commit the same command only pushes,
+  because the pull request exists; its title and body stay as they are. It works only when
+  nothing is left to check, with evidence accepted after the grant was approved: the approved plan, the Mission receipt, the accepted preview, and accepted validation and `Clean`
+  quality reports are all current at exactly HEAD, the tree is clean, and there is no blocker, open question or unconfirmed
+  assumption. It never covers a Mission that `run drive` worked on, in any run of the repository, also one that has ended. That
+  worker can write the Mission's own record, so the owner approves that pull request. A run record that cannot be read refuses
+  too. It never pushes or targets a protected or release branch, never pushes to a branch origin already has unless
+  a grant pushed it before, never forces a push, and never runs from a worker lease. So a pull request the owner created stays the
+  owner's to push to, unless a grant already pushed, or tried to push, that commit. Any recorded scope budget decision goes back to the owner too. Anything missing, stale or unreadable refuses
+  and goes back to the owner. Mission checks again after the push and before it creates the pull request, stops the push and its hook
+  when the grant is revoked or expires or the command is stopped, and keeps the grant id, head, base and preview fingerprint of each
+  use in the Mission. When the system does not let Mission stop the push, the message names the process group that may still run: stop it by hand and
+  check origin before you try again. Run it without a short time limit, because the pre-push hook can run the full check. Merging stays the owner's.
+- **Never covered, and refused by name.** merge, release, tracker writes, cleanup, scope checkpoints, new plans, money and
+  security. PR creation is excluded too unless the grant names `pr_creation`. Money, security, irreversible or external writes, owner-only actions and acceptance criteria
   are never assumed under `reversible_decisions` either.
 - **Bounds.** At most 14 days, one active grant per repository, valid only between its approval and its expiry. Every
   covered act records the grant id, `sumr mission status` shows the grant, and revoking it refuses every later act.
@@ -205,7 +237,7 @@ guards the pull request and the close, and it refuses `cleanup --yes` (and `--au
 `task transfer` and a `pr feedback resolve --human-approval`, which hand a task to another owner or waive a blocking finding. It does not stop
 `finish`, which is bound by its own proof and is a human step by convention, named in the brief as a step a worker never takes.
 
-PR mode `preview` forbids remote creation. Remote creation also requires a reviewed placeholder-free
+PR mode `preview` forbids remote creation, with or without a grant. Remote creation also requires a reviewed placeholder-free
 preview accepted with `--accept-preview`, an unchanged preview hash, accepted required evidence,
 accepted `Clean` quality in every flow, and the recorded Mission branch.
 

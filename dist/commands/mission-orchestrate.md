@@ -20,14 +20,14 @@ run at once by default, below Codex's `max_threads = 6`.
 ## Steps
 
 1. **Backlog.** Run `sumr mission providers --json`. When the work provider reports `issueListing`, list candidates with
-   `sumr mission backlog --queue agent --without-mission --json`, apply the rules of `resources/workflows/daily-triage.cmd.md` (skip
+   `sumr mission backlog --queue agent --without-mission --json`, apply the rules of [Daily Mission Triage](${CLAUDE_PLUGIN_ROOT}/commands/mission-daily-triage.md) (skip
    work that already progressed, read `.out-of-scope/` first), and start the chosen items with `sumr mission backlog start <issue-key>... --sync`.
    Without `issueListing`, take the caller's list and run `sumr mission start --issue <provider-id> --title "<title>"` for each item.
-2. **Plan in parallel.** Launch one planner per work item with the planning-only prompt of `resources/workflows/planning-only.cmd.md`, at most four
+2. **Plan in parallel.** Launch one planner per work item with the planning-only prompt of [Mission Planning Only](${CLAUDE_PLUGIN_ROOT}/commands/mission-planning-only.md), at most four
    at a time. Each planner returns its issue key, revision and fingerprint. The controlling session drafts no plan itself, and a planner
    never approves, claims or implements.
 3. **One approval sitting.** Read `sumr mission inbox --json` for everything that waits on the person, and render every complete
-   presentation from `sumr mission approvals pending --json` as `resources/stage-planning.rf.md` requires. Collect the person's choice for
+   presentation from `sumr mission approvals pending --json` as [Mission Planning Stage](${CLAUDE_PLUGIN_ROOT}/skills/mission-workflow/references/stage-planning.rf.md) requires. Collect the person's choice for
    each plan and for each scope item a plan adds (keep, cut or defer). Write only the plans the person approved, with the exact revisions,
    fingerprints and kept scope they saw, into a manifest outside the checkout, then run `sumr mission approve --manifest <file>`. Report every
    entry. Send a refused or changed plan back to its planner, and show the person the new presentation before anything else.
@@ -36,31 +36,49 @@ run at once by default, below Codex's `max_threads = 6`.
    fingerprint), and after the person approves that exact pair run `sumr mission batch approve <batch-id> --revision <n> --fingerprint <sha256>`,
    in the same sitting while the person is there.
 5. **Run.** Start with `sumr mission run start <batch-id> --controller <id>`, then either drive the action loop of
-   `resources/stage-orchestration.rf.md` from this session, or hand the run to `sumr mission run drive <run-id> --host <claude|codex> --controller-token-file <file>`
+   [Mission Orchestration Stage](${CLAUDE_PLUGIN_ROOT}/skills/mission-workflow/references/stage-orchestration.rf.md) from this session, or hand the run to `sumr mission run drive <run-id> --host <claude|codex> --controller-token-file <file>`
    when the operator wants to leave.
 6. **Park and continue.** Record every decision that would stop work with `sumr mission question ask` (assume when it is reversible, park otherwise). Answer an
    `escalate_member` action with `sumr mission block <issue-key> --reason <text> --ask <who>`, and a `rework_member` action with a rework dispatch.
-   After every action read `sumr mission run actions <run-id> --json` and `sumr mission next --for agent --all --json`, and never end a turn
-   while either offers work.
-7. **Decision brief.** When nothing is ready, build the brief from `sumr mission question brief --json` as `resources/decision-brief.rf.md` explains,
-   and list the inbox's other items for the person beside it: plans to approve, pull requests to create, findings to waive, manual checks and
+   After every action read `sumr mission run actions <run-id> --json` and `sumr mission inbox --json`, and never end a turn while either
+   offers work in the caller's goal. The inbox lists every ready Mission in this repository as `ready_work`;
+   `sumr mission next --for agent --agent <actor> --json` names only the first one, which may be outside the goal. Do not use
+   `sumr mission next --for agent --all --json` here: it adds other repositories' work, which never keeps this goal open.
+   A worker reports a wait to the controller. Three cases change what counts as ready.
+   Run their commands in the Mission's own workspace: elsewhere the file budget is not measured, and `files not measured` does not mean `within budget`.
+   - `ready_work` that waits on someone else: read `sumr mission status <issue-key>` first. An item whose scope budget has passed waits on the
+     owner, unless its next action is `Close the mission.`, and one claimed by another agent is that agent's. Neither keeps the turn open.
+     Name both in the decision brief, because the inbox does not.
+   - A `pr_creation` item in this goal: it is your work, not a wait, while the active grant (`sumr mission autonomy show`) names `pr_creation`. Run
+     `sumr mission pr <issue-key> --create --grant <grant-id>`, and leave the item to the person when it refuses.
+     If `run drive` worked on that Mission, in any run, the item waits for the person, also under a grant.
+   - A driver that halted over a process it could not stop or verify: do what its message says first. Until that is done, settle none of
+     that run's attempts and do not start the driver again, whatever `run actions` offers. If only the person can do it, report it; that run does not keep the turn open.
+7. **Decision brief.** When nothing is ready, build the brief from `sumr mission question brief --json`, as the
+   Decision Brief reference in the mission-workflow skill explains, and list the inbox's other items for the person beside it: plans to approve, pull requests to create, findings to waive, manual checks and
    expiring grants. Apply the answers with `sumr mission question answer --from <answers.json>`, and report what is left.
+
+[Mission Decision Brief](${CLAUDE_PLUGIN_ROOT}/skills/mission-workflow/references/decision-brief.rf.md)
+
+At final delivery, the controlling session follows **Delivery session wrap-up** in the Closeout reference
+of the mission-workflow skill once for the whole session, not per batch or member. A decision brief while
+work is parked is not the end of the session.
 
 ## Host mappings
 
 - **Subagent nesting.** Claude Code lets a subagent spawn subagents, up to a depth limit, by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`); Codex does not
   (`max_depth = 1`). Neither changes the rule above: the orchestrator is the top-level session, and a planner never launches another agent.
 - **Claude Code.** Launch each planner with the Agent tool and `subagent_type: sumr:mission-planner`, several in one message so they run at the same time,
-  and read each completion notice. Workers follow the host table of `resources/stage-orchestration.rf.md`.
+  and read each completion notice. Workers follow the host table of [Mission Orchestration Stage](${CLAUDE_PLUGIN_ROOT}/skills/mission-workflow/references/stage-orchestration.rf.md).
 - **Codex.** Launch each planner with `spawn_agent`, with the planner role's instructions in its message, wait with `wait_agent` and finish each with
   `close_agent`, within `max_threads = 6`. Parallel planners are outside the limit below, because each writes only its own Mission's plan.
-- **Codex limit.** `spawn_agent` workers stay advisory until the six-step smoke test of `docs/operations/validation.md` passes on Codex, so on Codex the approved
+- **Codex limit.** `spawn_agent` workers stay advisory until SUMR's six-step orchestration smoke test passes on Codex, so on Codex the approved
   Missions are delivered one at a time instead of through a run.
 
 ## Rules
 
 - The person approves plans, batches, grants, pull request creation, merges, tracker transitions and branch cleanups. The session runs each of those
-  commands only after that approval, and never approves for the person.
+  commands only after that approval, and never approves for the person. An active autonomy grant that names `pr_creation` is that approval for a pull request.
 - The controller credential never reaches a planner, a worker or a reviewer.
-- The session never pushes, merges or writes to a tracker outside an approved preview.
+- The session never pushes, merges or writes to a tracker outside an approved preview, except to create a pull request under a `pr_creation` grant.
 - Keep durable state in Mission: plans, questions, batches and runs. Do not keep a second tracking folder.

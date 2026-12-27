@@ -12,6 +12,7 @@ sumr mission report <issue-key> --type handoff --from handoff.md --accept
 sumr mission verify record <issue-key> --from mission-receipt.json
 sumr mission cleanup <issue-key>
 sumr mission cleanup <issue-key> --yes
+sumr mission cleanup <issue-key> --inventory
 sumr mission finish <issue-key> --from disposition.json
 sumr mission close <issue-key>
 sumr mission clean
@@ -19,8 +20,10 @@ sumr mission clean --older-than 30 --delete --yes
 ```
 
 `finish` records the disposition first, then warns about each unconfirmed assumption and each open question, with the command that
-resolves it; `status` for one Mission shows the same counts. Publish the decision brief (`resources/decision-brief.rf.md`) before
+resolves it; `status` for one Mission shows the same counts. Publish the decision brief before
 finishing, so no assumption ships unconfirmed.
+
+[Mission Decision Brief](decision-brief.rf.md)
 
 Close delivered work only after every accepted-plan task is done with current gates, substantive
 validation is accepted, quality is accepted as `Clean`, exact-HEAD Mission verification passes, and
@@ -31,7 +34,61 @@ it does not create a PR, merge, push, change branches, or remove a workspace. Cl
 bypass.
 Cleanup previews eligible closed missions by default and deletes only with `--delete --yes`.
 
-`sumr mission cleanup <issue-key> --inventory` is the `cleanup.inventory` step: it previews what the Mission left behind (worktree, branches, drive attempt folders of ended runs, staging files), then `--yes --fingerprint <fingerprint>` removes what is still checked, with `--keep <ids>` and `--keep-all` to leave items alone. A selected item that is skipped keeps the step open and the exit code at 1; close requires the step when the flow enables it.
+## Close work nobody will continue
+
+Save the outcome as `abandoned`, with an actor and a reason, in the file you pass to `finish --from`. Then close.
+
+```json
+{ "actor": "<who decided>", "kind": "abandoned", "reason": "<why nobody will continue it>" }
+```
+
+- **Never claimed**, with or without an approved plan: run `finish`, then `close`, in the same checkout. Any checkout of the
+  repository that is on a branch will do. If Mission created a worktree for it, run both there or remove that worktree first.
+  If that worktree was deleted or moved without git, the refusal names the git command to run first.
+  Every other outcome still needs a claim.
+- **Claimed**: run both in the recorded checkout.
+- **Claimed, and the recorded checkout is gone**: first make sure it was deleted and is not just on an unmounted disk. Then take
+  the claim over from another checkout of the repository. The takeover records the old checkout, its agent and your reason.
+  Run `finish` and `close` there after it, also when you had already saved the outcome: a claim withdraws it.
+
+  ```bash
+  sumr mission claim <issue-key> --workspace-owner user --confirm-branch --force --reason "<why>"
+  ```
+
+- **Claimed once, and then given a new plan**: the claim is cleared, but the Mission still counts as claimed because earlier work
+  may exist. Once the owner has approved the new plan, claim the Mission, then abandon it. A Mission started before
+  8 November 2026 without a current claim is treated the same way, because its record cannot show whether it was ever claimed.
+
+Until you close it, you can still continue the work: register the plan again, or claim the Mission if its plan is approved. Either
+one withdraws the outcome. A draft plan of an abandoned Mission cannot be approved.
+
+Without accepted validation, closing is final for that issue key: `reopen` refuses, and `start` returns the closed Mission. If the
+work comes back, start a new Mission under another key.
+
+## Cleanup inventory before close
+
+Before closing any delivery, run `sumr mission cleanup <issue-key> --inventory` and show the owner what
+would be removed and what is protected. Preview even on older or custom delivery flows that lack this
+step; do not rewrite the flow. A closed Mission cannot run the inventory. Planning-only needs no cleanup.
+
+Show worktrees and branches, run folders and staging files, and the Mission's private temporary folders,
+one-off scripts and other scratch files. Include paths or branch names, item IDs and reasons for protection.
+List any temporary folders and scripts the agent created **outside scratch** separately for **manual review only**.
+Use the task evidence, handoffs and session history; never sweep a shared folder or pass outside paths to cleanup.
+Say when there are none. A list is not permission to delete anything.
+
+Every new delivery preset includes `cleanup.inventory` as a human step. In `basic` it follows Clean
+quality and needs no pull request. In standard and full delivery it follows `branch.cleanup`.
+Only after the owner approves the preview, add `--yes --fingerprint <fingerprint>` to remove checked
+items, with `--keep <ids>` for exceptions or `--keep-all` to preserve everything. A preview alone does
+not record a decision. A failed or skipped selection leaves the step open and exits 1. Retry or ask
+what to keep. When the step is enabled, record the decision even for an empty list.
+
+Keeping a scratch folder keeps the whole subtree. Keeping a file keeps its parent folders, not its
+siblings. If scratch contents change, show a fresh preview and ask again. Report what was removed,
+kept, skipped or failed. Closed-Mission retention skips any Mission with scratch left in place.
+
+## Pull request readiness
 
 When the flow has the `pr.ready` step, `finish pr_created` and `finish merged` also need the latest
 `pr status` reading to be `ready` at the head the pull request has now, with no blocking finding
@@ -81,8 +138,43 @@ not wired in, or an expensive tool. For each one:
 - propose a deterministic check for a mechanical failure;
 - propose a review criterion for a judgment failure.
 
-Propose each in its canonical home (a Playbook resource, a Devkit rule, or a test), and apply it only with the owner's
+Propose each in its canonical home (a Playbook resource, a repository rule, or a test), and apply it only with the owner's
 approval. A retrospective never edits generated instructions.
+
+## Delivery session wrap-up
+
+Only the interactive **top-level agent** asks. Ask **once per session** for all Missions in this conversation.
+Ask when reporting the final delivery or agreed handoff, including `basic`, standard, full and custom flows,
+even when close is implicit. Do not ask per task, per Mission, at a pause for approval or on every turn.
+Skip planning-only sessions. Workers, subagents, reviewers and headless drivers never ask; they report
+leftovers and open work to the coordinator.
+
+Check this conversation and its summary first. Reuse the user's earlier answer to this offer across
+Missions, but not across sessions. An explicit request for a final check counts as yes. If already asked,
+do not ask again, even after a resume or if the user has not answered. Otherwise ask:
+
+> Would you like me to double-check everything before you archive this session, or will you handle it yourself?
+
+- **Decline or no answer:** stop after the delivery summary. Do not run the optional check or claim readiness.
+- **Double-check:** make one read-only pass over the session:
+  1. Compare the approved scope and acceptance criteria with the delivered changes and task status.
+     Verify tests, validation, independent reviews and quality evidence against the relevant commits.
+  2. Check Git status, branch, HEAD, worktrees and any uncommitted, unpushed or unmerged work.
+     Confirm that work the user chose to keep is accounted for.
+  3. Check applicable PRs, CI, merges and deployments. A local-only plan does not require a push or PR.
+  4. Reconcile cleanup decisions and leftovers, including temporary folders, scripts and outside paths.
+     Check blockers, pending approvals and handoffs for a named owner and a clear next action.
+     For a closed Mission, use the recorded decision and current observations; do not reopen it.
+
+After the check, give one verdict with reasons for the whole session: **Ready to archive** if all required
+work is verified and anything intentionally kept or handed off is accounted for; otherwise **Not ready**.
+Name each gap, including missing or stale evidence, and the next step. Never archive automatically.
+This offer is not a Mission task, a parked question or a gate on `mission.close`. It does not authorize
+cleanup, closing a Mission, publishing changes or archiving the conversation.
+
+`sumr mission close` repeats this offer as its `Agent` line, and `--json` returns it as `archiveOffer`, so an agent
+with an older skill copy that runs `close` still sees it. Status, list, next and backlog keep `Mission closed.`, so
+later sessions never see the offer. A flow that leaves close implicit gets it only from this reference.
 
 ## Attribution
 

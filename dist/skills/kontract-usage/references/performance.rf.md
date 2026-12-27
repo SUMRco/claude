@@ -37,7 +37,7 @@ sumr kontract generate --source api --target backend --clean
 
 ## Formatting strategy
 
-CLI generation does not spawn Biome once per generated file. It writes changed files first, then runs one Biome directory format per changed output root. Unchanged warm runs should have zero formatter subprocesses.
+CLI generation does not spawn the formatter once per generated file. It writes changed files first, then runs one `bun fmt` directory pass per changed output root. Unchanged warm runs should have zero formatter subprocesses.
 
 ## Bundling strategy
 
@@ -88,4 +88,4 @@ Local signal after in-process API schema bundling:
 
 - `--count=1000 --refs=external --targets=both --concurrency=8`: cold `8.72s`, warm `0.83s`.
 - Warm manifests skipped all `2000` source/target work items and ran zero formatter/bundler subprocesses.
-- Cold formatting stayed at 2 Biome subprocesses for 2 changed output roots.
+- Cold formatting stayed at 2 formatter subprocesses for 2 changed output roots (measured with Biome, before the move to `bun fmt`).

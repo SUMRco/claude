@@ -18,8 +18,10 @@ sumr mission verify record <issue-key> --from mission-receipt.json
 ```
 
 Mission imports structured receipts; it does not execute their recorded commands or retain raw
-command output. Task receipts may remain fresh when their implementation SHA is an ancestor of the
-integrated current HEAD. Whole-mission receipts must match the current HEAD exactly.
+command output. Record a task receipt from the task's targeted checks, and the one Mission receipt from the plan's
+Validation checks, the full check, run once on the final head. Mission checks that a passing Mission receipt matches HEAD;
+it does not compare the receipt's commands with the plan, so never record targeted checks as the Mission receipt. Task receipts may remain fresh when their implementation SHA is an
+ancestor of the integrated current HEAD. Whole-mission receipts must match the current HEAD exactly.
 
 A review names the base and head commits it judged, the plan hash and the submission, and counts only for that
 submission; a later submission needs a new review. A task needs current passing spec and quality reviews, a current passing task receipt, and no open
@@ -71,7 +73,7 @@ A quality report records one explicit decision: `Clean`, `Needs Attention`, or `
 may be accepted as truthful evidence in any of those states, but only `Clean` passes the flow gate or
 permits remote PR creation.
 
-Devkit's stop gate is a separate contract: it takes the quality lead's decision, with the fingerprint of the net change, from
+The repository's stop gate is a separate contract. It reads the quality lead's decision and the fingerprint of the net change from
 `<git-dir>/sumr-quality/decision.json` and never reads the final message. It attests
 to the exact authored content at the end of an agent's turn. It never replaces a Mission quality report, and a Mission
 quality report never stands in for it.

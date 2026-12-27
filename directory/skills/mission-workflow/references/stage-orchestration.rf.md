@@ -7,6 +7,10 @@ for a run whose controller credential the operator supplied; everywhere else it 
 offers typed actions, and refuses every write to a run-managed Mission that does not carry a current credential. A chat session's
 host launches each worker with its own subagent tool; `run drive` is the headless alternative that needs no chat session.
 
+At final delivery, gather each worker's leftovers and handoffs. Only the interactive controller follows
+**Delivery session wrap-up** in the Closeout reference, once across all Missions and runs in this session.
+Neither a worker nor the headless driver asks the user about archiving.
+
 ## Propose, then create
 
 Before `batch create`, let Mission propose the batch instead of writing the definition by hand:
@@ -23,6 +27,19 @@ concurrency group, so they never run together. Every approved Mission it leaves 
 that waits for a Mission that cannot join; a Mission with a Mission blocker, or with a task blocker that names a person, is left out too. The proposal warns when the files git tracks cannot be listed, and when a dependency, or a Mission left out, came from a recorded tracker link, which holds an issue number and no repository: check each such dependency before `batch create`. `--json` adds each dependency's source, each group's shared paths and the
 exclusions. Read the facts, edit the file to narrow or reorder it, then `batch create --from`, and have a person approve the
 batch revision as before.
+
+## Match the work to the agent
+
+Use existing status and test evidence for the same revision before launching another agent. Separate
+fact gathering (`read`) and running a known check (`execute`) from triage (`analyze`), delivery
+tracking (`coordinate`) and the quality lead's bounded verdict (`review`). These are Playbook jobs.
+Mission does not select models from ticket text or switch an active agent's profile.
+
+Flag novel contract decisions for `architect`. For payment retries, refunds or a migration, identify
+the invariant and the failure case in the brief. Plan integration QA (`test-system`) and independent
+`review-system` where a mistake can cross boundaries. Use a separately budgeted agent or run
+when the ordinary reviewer is insufficient. Ask the operator before increasing spend. A blocked
+approval or missing tool needs the underlying problem resolved.
 
 ## Start or resume
 
@@ -68,7 +85,8 @@ A `dispatch_worker` brief names:
 
 - the Mission, its exact plan hash and revision, and its dependencies and concurrency groups;
 - the workspace to work in;
-- the checks the accepted plan names: its automated checks when it declares any, otherwise the lines of its Validation section;
+- the targeted checks: each task's automated checks followed by typecheck and lint, or, when the plan lists no task checks, one
+  instruction to run the tests that cover the change, typecheck and lint. The plan's Validation checks are never in a brief;
 - the merge-forward ref, which is the target branch of the run's latest integration that is not abandoned, else the workspace's
   base ref, else the configured base branch;
 - the steps: the Mission commands to run, in order, for every task of the plan. The claim step leaves out `--confirm-branch`
@@ -84,13 +102,18 @@ Pass the brief as written. The worker:
 
 - works only in that workspace, and only on its Mission's tasks, in ledger order;
 - carries the lease in `SUMR_MISSION_LEASE_TOKEN` on every Mission command;
-- never pushes, merges a pull request, releases, writes to a tracker, imports a review, approves a plan or a batch, or records an automatic-cleanup approval; the one merge it makes is the base, or the commit a rework brief names, into its own Mission branch;
+- never pushes, merges a pull request, releases, writes to a tracker, imports a review, approves a plan or a batch, records an automatic-cleanup approval, or finishes or closes a Mission; the one merge it makes is the base, or the commit a rework brief names, into its own Mission branch;
 - merges forward before it submits its last task: it merges the latest base into the Mission branch, resolves any conflict,
-  reruns the checks, and names the merged commit in its evidence, so the submission is checked against the base it will meet;
-  a reviewer then judges the change from that merged commit to the head;
-- submits each task with its evidence and records the verification receipt, waits for the controlling session's reviews,
+  reruns its task's targeted checks (never the full suite), and names the merged commit in its evidence, so the submission is
+  checked against the base it will meet;
+  a reviewer then judges the change from the merged commit Mission finds itself, from the base branch and the run's integrations, to the
+  head. A commit only the evidence names is never the start of a review, because it could hide the worker's own;
+- submits each task with its evidence and records the task's targeted verification receipt, waits for the controlling session's reviews,
   completes the task, and ends its own attempt with `done` only when every task is done;
 - returns its submitted head and evidence paths, never just a claim that it finished.
+
+Workers run targeted checks only. The plan's Validation checks are the full check: the controlling session runs them once on
+each Mission's final head and records that Mission's receipt before its pull request.
 
 A lease covers one Mission, records the workspace it was dispatched into, and expires. Pass it in the worker's launch
 message or environment only. The fence guards against mistakes, stale sessions, and workers that stray into another
@@ -129,8 +152,8 @@ before it. The run reads that: the delivered member whose latest head the paused
 the run offers `rework_member` with the integration id, the paths and the commit to merge, which is the merge commit of the
 member merged just before it (or the target's base when it was first). Dispatch it like any member. The rework brief tells the
 worker to reopen the last task as its recorded actor, merge that commit into the Mission branch, resolve the conflict, rerun the
-checks, resubmit, record the receipt, wait for fresh reviews, complete the task as that same actor, and end the attempt done. A
-rework is a new attempt and spends attempts like any other. When an earlier rework attempt already reopened the task and stopped,
+targeted checks, resubmit, record the receipt, wait for fresh reviews, complete the task as that same actor, and end the
+attempt done. A rework is a new attempt and spends attempts like any other. When an earlier rework attempt already reopened the task and stopped,
 the next brief does not reopen it again: it says the task is already reopened (and that the commit may already be merged), or,
 when the task was blocked since, tells the worker to read the task blocker, stop and report when it asks a person, and otherwise
 clear it with `sumr mission task unblock <issue-key> <task> --actor <recorded actor>` as the recorded actor. A task blocker that names someone to answer holds the
@@ -161,7 +184,46 @@ sumr mission run drive <run-id> --host claude --controller-token-file ~/.sumr-co
 action with its redacted command and the names of its environment variables; `--json` adds the sandbox and a description of the write set, and issues no lease, creates no
 workspace, records no run event and starts no process; `--lease-minutes`; `--turn-minutes` (1 to 240, default 120);
 `--model`; `--allow-tools`; `--escalate-to`, who an escalation blocker asks (default `--actor`); `--controller-token-file`;
-and `--allow-unsandboxed`.
+`--accept-done`, finished Missions a person accepts for this drive (see **A completion the driver cannot verify**); and `--allow-unsandboxed`.
+
+### Choose worker and reviewer models
+
+Chat delegation can use the Project's Playbook agents. The headless driver launches the host directly.
+It does not load Playbook's routing table, spending limits or escalated siblings. With no routing flags
+the host chooses. `--model` applies to both roles. `--review-model` changes only the independent
+reviewers. `--worker-effort` and `--review-effort` are independent and omitted unless requested.
+Rework uses the worker settings. Repeated failures never authorize a model change.
+
+For Codex, the Playbook implementation, triage and coordination profiles request GPT-6.3 Astra
+at high effort. To request the same code writer in a direct drive and keep bounded reviews on
+GPT-6.2 Sol high, preview both choices before launching anything.
+
+```bash
+sumr mission run drive <run-id> --host codex --dry-run --json --model gpt-6.3-astra --worker-effort high --review-model gpt-6.2-sol --review-effort high
+```
+
+For Claude Code, preview the Opus 5.5 high implementation and bounded review pair. The reviewer
+inherits the model here. The driver requires separate effort flags for both roles.
+
+```bash
+sumr mission run drive <run-id> --host claude --dry-run --json --model claude-opus-5-5 --worker-effort high --review-effort high
+```
+
+Claude Code agents can also request Opus xhigh for cross-system implementation or review.
+If xhigh is required, use the approved agent path. The direct driver caps explicit effort at high.
+
+For a Codex run dedicated to cross-service payment invariants or an irreversible migration, consider
+`--review-model gpt-6.3-astra` after the operator confirms access and cost for **every** review
+in the run. Keep routine batches separate. Use `--workers`, `--turn-minutes`, the batch attempt
+limit and the provider spend cap together. Time limits alone cannot bound spend.
+
+As of 2026-12-20 the driver accepts low, medium or high effort with explicit Codex
+`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol`, `gpt-6.3-astra` or Claude
+`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`. Other model IDs
+remain usable without effort flags. [Codex configuration](https://learn.chatgpt.com/docs/config-file/config-reference)
+and [Claude Code model configuration](https://code.claude.com/docs/en/model-config) describe host controls.
+The dry run's `requested` fields and worker relay identity describe requests. Verify actual identity,
+effort and usage in host records. Treat missing evidence as unknown. Stop on mismatch.
 
 **The credential.** The driver needs the run's current controller credential, from `--controller-token-file` or `SUMR_MISSION_CONTROLLER_TOKEN`.
 Prefer the file: it must be a regular file you own, not a link, with no group or other permission bits, because a value in the driver's
@@ -177,19 +239,61 @@ unless you pass `--allow-unsandboxed`, which also lets `--sandbox none` run; a r
 writes. A worker may write its workspace, its worktree's git directory, the common `objects` directory, its branch's ref and reflog
 files, its own Mission's directory and lock, its private temporary directory and host home, the shared temporary folder on macOS, and the
 device files a shell needs, and its attempt's relay outbox. It cannot write another Mission, the run record, the workspace registry, the common git `config` or `hooks`,
-your home (so not the question and trace database `~/.sumr/state/mission/trace.db`), or the driver's own logs and journals, and it cannot read the controller token file, `~/.ssh`, or the git host CLI
-configuration. A reviewer may write only its private temporary directory, its host home and the device files. Network stays open because
+your home (so not the question and trace database `~/.sumr/state/mission/trace.db`), or the driver's own logs and journals. It cannot read the controller token file, the trace database's folder, or
+the credentials your home holds: `~/.ssh`, `~/.gnupg`, the git host CLI configuration, `~/.git-credentials`, `~/.netrc`, package-registry logins (`~/.npmrc`,
+`~/.yarnrc.yml`, `~/.bunfig.toml`, `~/.pypirc`, cargo and gem credentials), cloud and container logins (`~/.aws`, `~/.config/gcloud`, `~/.azure`, `~/.kube`,
+`~/.docker`, `~/.terraform.d`), password stores (`~/.config/op`, `~/.password-store`), `~/.Xauthority`, `~/Library/Keychains`, Claude Code's login and IDE bridge
+tokens (`~/.claude/.credentials.json`, `~/.claude/ide`, or under `CLAUDE_CONFIG_DIR`), the SUMR CLI logins (`~/.sumr/auth*.json`) and, for any host but Codex,
+Codex's `auth.json`. It also cannot read `~/.claude.json`, `~/.config/containers/auth.json`, or the same logins where `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, `KUBECONFIG`,
+`DOCKER_CONFIG`, `GNUPGHOME`, `CARGO_HOME` or `CLAUDE_CONFIG_DIR` puts them, and what a link inside one of those folders points to, except a program or a path in a folder the host
+may write. Claude Code does not need your `~/.claude.json`: under a sandbox it starts with a configuration folder of its own. These are denied whether or not they exist at launch, so a login written later stays hidden (under bubblewrap, a file another process creates
+after the launch is not covered, though the read-only home keeps the host itself from creating one); secrets inside the repository itself, such as a gitignored
+`.npmrc`, stay readable. A reviewer may write only its private temporary directory, its host home and the device files. Network stays open because
 each host needs its model API, and reads stay open except those credential files: the sandbox is not a network or read sandbox. Known limits:
 Codex's home (`~/.codex`, or `CODEX_HOME`) is writable for a Codex worker, except its configuration and instruction files, so its login and sessions can be rewritten;
-the Seatbelt profile allows everything it does not deny, so launchd stays reachable and a determined worker could start an unsandboxed job; the shared temporary folder on macOS
-is shared with other tools; a worker can write its own Mission's state; under bubblewrap every branch ref beside the worker's (all of `refs/heads` for a branch name without a slash) and the store's `locks` directory are writable and a missing protected Codex
+the Seatbelt profile allows what it does not deny, so it denies by name the services that would start a process outside the sandbox (LaunchServices, Apple Events,
+launchd jobs, the keychain, and the `open`, `launchctl`, `osascript` and `security` launchers) and every local socket except the DNS resolver's (so no SSH or GPG agent,
+tmux, Docker or privileged helper), and a mach service it does not name stays reachable; a host that needs a local socket, the keychain, a private registry login or the
+git keychain helper fails inside the sandbox; bubblewrap runs the host in its own IPC namespace and hides your runtime folder (`XDG_RUNTIME_DIR` or `/run/user/<uid>`,
+with the user D-Bus and agent sockets), the system bus, the podman and containerd folders and the Docker socket, but abstract sockets (an X11 display among them) and
+socket files elsewhere stay reachable because the network namespace is shared;
+the shared temporary folder on macOS is shared with other tools; a worker can write its own Mission's state, but the driver counts a Mission done only when its plan is the one the batch approved,
+its latest reviews pass and match the history of authorized imports (the driver's or `sumr mission review`) in the store's `drive` folder, which no sandbox can read or write, and its branch
+holds exactly the commits those reviews cover (see **A completion the driver cannot verify**); a worker can also write the repository's Git objects, so the driver and its reviewers judge a copy
+no sandbox can write (see **The copy the driver judges**), but every other Git command still reads the objects a worker could have changed, integrations and new workspaces included: run `git fsck --full` before you build on or merge work you do not trust; under bubblewrap every branch ref beside the worker's (all of `refs/heads` for a branch name without a slash) and the store's `locks` directory are writable and a missing protected Codex
 file can be created. Without a sandbox, a worker can read the token file and your whole home, and its tool rules are best effort.
-The sandbox hides only the files it names: other credential files (`~/.git-credentials`, `~/.npmrc`, `~/.codex/auth.json`) and the login keychain stay reachable, and a Seatbelt worker can list
+The sandbox hides only the files it names: other credential files, and Codex's own login for a Codex worker (`~/.codex/auth.json`, which it can also rewrite), stay reachable, and a Seatbelt worker can list
 process environments, so a controller credential given through the environment is exposed to it (`ps -E`): use `--controller-token-file`.
-The host's process group is killed when its turn ends, but a process that left the group (`setsid`) survives and keeps its write access, and a background process that holds the host's output open keeps the turn from ending.
+The host's process group is killed when its turn ends. A process that left the group (`setsid`) can outlive that, and if it holds the host's output open, that output is cut off after the 10-second grace period, so the turn still ends. What happens to such a process of a worker depends on the sandbox:
+
+- Seatbelt on macOS: the driver asks macOS which processes run in the attempt's sandbox and stops them, before it records that the worker is gone and before it starts anything else for that Mission. This also stops programs a worker left running on purpose, such as a build daemon. If such processes keep running or starting, the worker counts as one the driver cannot stop. If the search fails or does not finish, for example on an overloaded computer, the driver halts and leaves the attempt as it is, and the next driver searches again. If macOS cannot look at a folder of the attempt, the message names it: when that folder is gone, create it again with `mkdir -m 700`, because until then every driver halts there, and with a wider mode the next session of the attempt cannot start. If this macOS no longer has a program or function the search needs, or answers otherwise than expected, the driver says so once and goes on without this check. A sandboxed worker cannot cause that, because it can signal only processes in its own sandbox.
+- bubblewrap on Linux: the system ends every process of the sandbox together with the host.
+- No sandbox: the driver cannot tell such a process from your own programs, so it survives and keeps its write access. Look for it yourself when a worker behaved oddly.
+
+The driver does not look for what a reviewer left; a sandboxed reviewer can write to no workspace and no Mission.
+When the driver cannot stop a host, its own or one it adopted, or cannot prove that the process group of a host that ended while it watched is gone, it names the worker or reviewer and its process id, starts no other session, stops its other hosts, leaves the attempts open and halts. Do what the message says before you run the driver again: stop that process by hand, or look for processes left in its group and stop those. After a second interrupt, or when the run is paused or cancelled, only the attempt of the host it could not stop stays open.
+When a restarted driver finds that a worker has ended but cannot verify what is left of its process group, it names the group, sends it no signal, leaves that attempt open and halts, and its other workers finish.
+When an attempt is ended outside the driver, for example with `sumr mission run attempt-end`, the driver stops its worker before it starts a reviewer or another worker for that Mission. This stop does not count as a host failure. An attempt ended while no driver ran can still have a worker. The next driver looks for it before it starts anything for that Mission, and stops it. A worker it cannot verify or stop counts as one the driver cannot stop: the driver starts nothing, names the Mission, the attempt and the process, stops its other workers and halts. When that worker has ended but the driver cannot verify what is left of its process group, or cannot read its journal, it names the Mission and the attempt, starts no other session and halts, and its other workers finish. A driver records which session's worker it saw end, also when the attempt stays open, and does not look for that process again. The record says nothing about a later session.
+When the driver cannot verify a worker or its process group, or cannot read its journal, look for the worker yourself. If the process it names belongs to another program and no worker of the attempt runs, end the attempt when it is still open, with the controller credential in `SUMR_MISSION_CONTROLLER_TOKEN`, remove the folders `home` and `tmp` in the attempt's folder under the Mission store's `drive` directory, which the message names, and run the driver again. No command records this alone, and the attempt's logs stay.
+When an adopted worker can no longer be verified as the one the journal names while nothing stops it, the driver halts and lets its other workers finish, but it no longer watches that worker, not even for the turn limit: check it yourself. When that worker is due to be stopped, for example at its turn limit, it counts as one the driver cannot stop. So does a worker that a restarted driver cannot verify at its first look, when its attempt is due to end, for example because its lease ran out or it was superseded. The driver then sends that process no signal and asks you to look at it: after a restart of the computer its process ID can belong to another program, so stop it only if it is that worker. While that attempt could still go on, the driver only halts and lets its other workers finish. The driver also halts when a process it does not know names an attempt's folder, which can be a worker of a driver that died, or a command of yours that reads that folder. It names that process by its pid, program and path, so look before you stop it; the shell you started the driver from does not count.
 Tool rules are not confinement either: `Bash(bun run *)` runs any script a worker writes, and only the sandbox confines it.
 Claude Code under a sandbox cannot use your keychain login: create a token with `claude setup-token` and export
 `CLAUDE_CODE_OAUTH_TOKEN` (or set `ANTHROPIC_API_KEY`), or run unsandboxed. Codex keeps `~/.codex` and its login.
+
+**A completion the driver cannot verify.** The driver leaves the attempt open, stops, and says what is wrong: a review it imported is gone from
+the ledger, a head was rejected, commits were never reviewed, commits cannot be copied whole (see **The copy the driver judges**), or the reviews are not ones Mission imported. Expect it once for a Mission approved or reviewed with an older Mission CLI, which kept no
+import history. Check the Mission's reviews and branch, then end the attempt with the controller credential: `sumr mission run attempt-end <run-id> <issue-key> --attempt <n> --outcome done` when the
+work is genuine, or `--outcome failed` when it is not. A failed attempt leaves its tasks done, so reopen each affected one with `sumr mission task reopen` before you run the driver again; until then
+neither that Mission nor one that depends on its tasks is dispatched. When the attempt was already ended outside the driver, the message asks only for that check and the reopening.
+
+A member that depends on another's tasks (`tasks_done`) starts once that Mission's latest attempt ended `done`, in this run or an earlier run of the same approved plan, or once the driver verifies it.
+When neither holds, say because a person took the Mission over and merged it, the driver stops when nothing else can move. If you checked that work, run the driver again with
+`--accept-done <issue-key>`. It covers the Mission as it stands, for one drive, and is refused while an attempt at it is open. Only this condition is guarded: `pr_created` and `pr_merged`, and whether a
+Mission counts as closed or merged, still come from the Mission's own ledger, which its worker can write. This is a current limit, so check such a predecessor yourself.
+
+A head a review rejected gets no new reviewer from the driver. When the worker submits it again unchanged, the driver stops and prints the steps of each way on. To accept the commit,
+dismiss its blocking findings with `sumr mission finding resolve`, then import a later review that passes with `sumr mission review`. To change it, commit, submit, record the receipt, and resolve the
+findings as fixed; the driver then has the new head reviewed. A pass that carries a blocking finding counts as a rejection; an inconclusive review does not, so the same head may be reviewed again.
 
 **What workers and reviewers may do.** A Claude Code worker runs headless with `--permission-mode dontAsk --permission-prompts none`, project
 settings off, no MCP servers, and an allowlist of path-scoped file rules for its workspace and private temporary directory, `Bash(sumr mission *)`
@@ -203,7 +307,7 @@ permission checks or its sandbox (`--dangerously-skip-permissions`, `bypassPermi
 carries progress. The driver records each turn's handle, `drive:<host>:<pid>:<start>:<sandbox>:<turn>`, in the attempt's `launched` event
 (a sandbox of `none-unsandboxed` is the warning), renews the lease every third of its length while the attempt is open, and ends the attempt from
 Mission state: `done` when every task is done, `failed` after a nonzero exit, a turn that changed nothing in the Mission, the turn cap of 12
-or the turn time limit, and `abandoned` when you stop it. A turn that submitted a task and then crashed or ran over its limit keeps its attempt open for the reviews. Every attempt
+or the turn time limit, and `abandoned` when you stop it. A turn counts toward the cap before its host starts, so a turn that nobody could judge and one that a killed driver had just started count too. A turn that submitted a task and then crashed or ran over its limit keeps its attempt open for the reviews. Reviewers start only after the turn that submitted the task has ended. An attempt the driver cannot end, after about 30 seconds when a lock is held, stops the driver and stays open: resolve the problem it reports, then run the driver again. A driver that was killed leaves its drive lock, and the next `run drive` refuses to start: check that the process id in the lock file it names is gone and that no worker of the run still runs, then remove that file. Every attempt
 and rework at a member uses one agent name: the agent the Mission's claim recorded, or `drive-<issue-key>` before any claim. After two
 consecutive host exits that failed without changing any Mission, the driver stops launching and exits 1 with the host's last stderr lines, so a broken login does
 not use up every member's attempts.
@@ -211,6 +315,14 @@ not use up every member's attempts.
 **Reviews.** For each `review_task` action the driver launches one reviewer per missing kind, takes its structured verdict and findings, supplies the base and head commits, plan
 hash, kind, time and reviewer name itself, validates the input, and imports it from the member's workspace. Output that does not validate imports nothing and names the log; after two failed launches
 for one kind and submission the review is left to a person. The driver never runs `git status` in a worker's workspace, and refuses to import into one that holds a nested repository.
+
+**The copy the driver judges.** Git does not check an object's hash when it compares or shows commits, so a worker could change an object while a reviewer reads it. The driver therefore copies the
+submitted commits, with their history, into a repository of its own in the Mission store, `submissions/copy.git`, where Git checks every object it receives. It proves a completion there, and each reviewer works in
+a checkout made from it, with the approved plan as a file in the reviewer's own temporary folder. The checkout holds only committed files: no dependency is installed, a file under Git LFS is its pointer,
+submodules are empty, and Mission commands do not work in it. When commits cannot be copied whole, no reviewer starts: the driver names the Mission, the task and Git's reason, and after two tries leaves the review to a person. `git fsck --full` lists
+damaged or changed objects. The first copy holds the whole history, so it can take a while and about as much space as the repository's history. The driver stops a copy after 10 minutes, or after a third of
+`--lease-minutes` if that is less: a lease of 30 minutes or more gives it the full time. In a shallow clone each run has its own copy. The driver does not remove a copy when it ends; you may delete the
+`submissions` folder while no driver runs in the repository, and the next one makes it again. A partial clone (`git clone --filter`) is refused at the start, with the commands that complete it. The copy does not protect a drive without a sandbox, a run you lead from a session, or a review a person makes.
 
 **Members that wait.** A member waits, keeping its open attempt and lease but getting no new turn, while its Mission records a blocker or a task is blocked; a task parked on a question
 (`question:<id>`) waits while the question store holds that question for the Mission and it is open. Once a person answers or withdraws it, the member's next session starts and the worker, as the task owner, unblocks the task; a reference the store does not hold for the Mission, or a store that cannot be read, keeps the member waiting like any other blocker. A sandboxed worker parks through the driver, described next. A member whose workspace awaits setup waits too: the driver prints the setup commands and
@@ -241,8 +353,8 @@ earlier repository id the worker could not read, the question is recorded under 
 dispatches the member and launches a worker with the rework brief through the same launch, renew and end path. It never resolves a conflict itself and never runs `run grant`: more attempts stay a person's
 approved step.
 
-**Reconcile, stopping and recovery.** The driver acts only on attempts it can verify as its own, from the driver journal in the attempt's directory under the Mission store: it adopts a live worker of an earlier driver (still held to the turn limit, counted from the process's recorded start, so an adopted turn past it is stopped with its process group and fails), continues or ends an attempt
-whose worker is gone (continue while its lease is unexpired, `done` when every task is done, otherwise `failed`), stops and abandons a superseded or never-launched one, and leaves every other attempt to a person.
+**Reconcile, stopping and recovery.** The driver acts only on attempts it can verify as its own, from the driver journal in the attempt's directory under the Mission store: it adopts a live worker of an earlier driver, also one of a later session that driver started and had no time to record in the run (still held to the turn limit, counted from the process's recorded start, so an adopted turn past it is stopped with its process group and fails), continues or ends an attempt
+whose worker is gone (continue while its lease is unexpired, `done` when every task is done, otherwise `failed`), stops and abandons a superseded or never-launched one (it ends only once its worker is gone), and leaves every other attempt to a person.
 The first SIGINT or SIGTERM stops new launches and lets running turns finish; the second stops the host processes and ends their attempts `abandoned`. On a pause or cancel the driver stops its workers and ends their attempts
 `abandoned`; on a takeover it stops its workers and exits, leaving the attempts to the new controller. The driver never pushes, merges, approves, releases, or writes to a tracker.
 
@@ -253,7 +365,7 @@ member's reviewed head, in batch order, into a local candidate; `verify` imports
 controlling session ran on it (Mission runs none); `record` records the proof of the remote result. Releasing waits for a
 passing combined check at the candidate head. The remote merge
 (`merge`) and the observation of a release (`release`) are separate operations the controller runs after approval; see
-`resources/flow-safety-boundaries.rf.md` for what each binds and never does. A merge that landed or may have landed is never
+[Mission Safety Boundaries](flow-safety-boundaries.rf.md) for what each binds and never does. A merge that landed or may have landed is never
 abandoned, and when the session is lost between the merge and `integration record`, the run's new controller records the result
 after a takeover. Recording a release also needs the integration to be ready: a target that differs from the verified candidate
 needs its own passing combined check first.
@@ -272,7 +384,7 @@ Run every Mission command that records evidence or a review (`task submit`, `ver
 from the Mission's workspace, whoever runs it: outside it Mission refuses the write because the repository does not match the
 recorded workspace.
 
-For many issues at once, from the backlog to one decision brief, follow the `orchestrate` workflow (`resources/workflows/orchestrate.cmd.md`); it uses this stage for its run.
+For many issues at once, from the backlog to one decision brief, follow the `orchestrate` workflow (Mission Orchestrate); it uses this stage for its run.
 
 ## Host adapters
 
@@ -288,12 +400,33 @@ instead.
 
 Neither host is a new chat for the user or a background service. Workers run inside the controlling session's host, except under `run drive`, where the driver starts them as headless processes.
 
-Only Claude Code has run the six-step smoke test of `docs/operations/validation.md`, and it did so before the last integration,
+Only Claude Code has run SUMR's six-step orchestration smoke test, and it did so before the last integration,
 delivery and takeover fixes. The Codex run was last done at
 an earlier build, where Codex launched no reviewer and ended an attempt that a task still blocked, and could not be repeated on the
 current one. Treat Codex orchestration as advisory until that smoke test passes on it: drive the Missions one at a time, or repeat
-the six steps first. This covers the chat path (`spawn_agent`); the headless driver launches `codex exec` itself and has its own live smoke run in
-`docs/operations/validation.md`, which the owner runs with real logins before a release.
+the six steps first. This covers the chat path (`spawn_agent`); the headless driver launches `codex exec` itself and has its own live smoke run,
+which SUMR runs with real logins before a release.
+
+### Six-step chat smoke test
+
+For maintainers testing an explicitly authorized disposable repository with one approved Mission and one
+approved batch. This is the chat check from the Mission source repository's `docs/operations/validation.md`,
+not a test to run on the caller's backlog. Use the action loop above with the host's real subagent tool:
+
+1. Start the run in the controlling session and keep the controller credential there. Prepare the workspace and expect one
+   `dispatch_worker` from `run actions`.
+2. Run `run dispatch <run-id> <issue-key>` and confirm the attempt is `dispatching`.
+3. Launch the worker with its brief and lease only. Record the returned handle with `run launched`.
+4. Have the worker claim, start, submit and record verification. Confirm an unauthenticated write is refused
+   without changing the Mission revision.
+5. Expect `await_worker` and `review_task`. Import an independent read-only reviewer's spec and quality reviews
+   in the Mission workspace with `review --from`. Confirm `review_task` disappears.
+6. Confirm that `run attempt-end <run-id> <issue-key> --attempt <n> --outcome done` is refused while a task is undone. Then have the
+   worker complete the task and end the attempt with it. Expect `run show` to report `delivered`, and both a duplicate end and reuse of the finished lease to be refused.
+
+Record the host, build and outcome of each step. A simulated worker or a headless run does not establish a chat pass.
+
+### Host notes
 
 Notes from running both hosts (Codex only as far as described above):
 
@@ -316,8 +449,10 @@ Notes from running both hosts (Codex only as far as described above):
 - Answering and withdrawing belong to a person or the controlling session. They never read or write the Mission file, so they need
   no run pause and the run keeps going.
 - A member whose task blocker has the evidence reference `question:<id>` waits on that question, not on a defect.
-- When `run actions` offers nothing and members wait on questions, publish the decision brief
-  (`resources/decision-brief.rf.md`), then apply the answers file with `sumr mission question answer --from <answers.json>`.
+- When `run actions` offers nothing and members wait on questions, publish the decision brief,
+  then apply the answers file with `sumr mission question answer --from <answers.json>`.
+
+[Mission Decision Brief](decision-brief.rf.md)
 
 ## Manual intervention
 

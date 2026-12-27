@@ -2,7 +2,7 @@
     "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
     "name": "sumr",
     "displayName": "SUMR",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "AI guidance for the SUMR CLI modules — Playbook doc authoring, Kontract API/async contract authoring and generation, and the Mission delivery workflow with its agents and commands. Requires the `sumr` CLI (@sumrco/cli).",
     "author": {
         "name": "SUMR",

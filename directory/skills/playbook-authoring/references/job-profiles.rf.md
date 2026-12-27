@@ -53,44 +53,106 @@ Playbook emits a field only on a surface the AI Channel feature matrix verifies 
 | Claude Code | `.claude/agents` | `model` alias | `effort` |
 | Claude Code | `.claude/commands` | `model` alias | `effort`, only together with a model |
 | Codex CLI | `.codex/agents` | `model` | `model_reasoning_effort` |
-| GitHub Copilot | `.github/agents` | `models` priority list with `modelPolicy: preferred` | `reasoning-effort` (hyphenated; the camelCase key has an open bug) |
+| GitHub Copilot | `.github/agents` | one `model` with `modelPolicy: required` | `reasoning-effort` (hyphenated; the camelCase key has an open bug) |
 | Cursor | `.cursor/agents` | `model`, with the effort inside the value as `model[effort=x]` | same value |
 | Gemini CLI | `.gemini/agents` | `model` | thinking level, merged into `.gemini/settings.json` under `modelConfigs.customOverrides` and matched by agent name |
-| OpenCode | `.opencode/agents` | `model` as `provider/model-id`, only when `opencode.family` is set | `variant`, only when that provider documents the level |
+| OpenCode | `.opencode/agents` | `model` as `provider/model-id`, seeded only when `opencode.family` is set | `variant`, only when that provider documents the level |
 | Any channel | skills, workflows, hooks, rules, root instructions | not emitted | not emitted |
 
 Cursor receives native subagent files in `.cursor/agents` for every team-member Topic, including Topics without a `profile` (those carry no model, so the Cursor session model applies). Cursor resolves the bracketed effort form only when it is written unquoted, so Playbook never quotes it.
 
-Copilot model names are the display names GitHub's supported-models page uses. Cloud agent keys are advisory, and the Copilot mapping could not be tested without a subscription.
+Copilot model names are the display names GitHub's supported-models page uses. The CLI's required policy locks the agent model and can block a picker override. Set a Project pair to change it. Copilot Auto inherits the session model and cloud keys can be advisory. Verify on the intended client before dispatch.
 
-## Candidate Mappings
+## Choosing a route
 
-Every mapping is a **candidate** checked on 2026-10-25 against vendor documentation. Run `sumr playbook profiles` to print the exact model and effort every profile resolves to on every channel, including the step-up and whether a Project or environment override applies. `--channel` and `--job` narrow the output and `--json` makes it machine-readable.
+The 2026-12-20 candidates are offline rules. A Topic selects a job. Playbook does not read a ticket, infer its risk, change a running session or retry a failed task. Split mixed work before dispatch.
 
-| Profile class | Claude Code | Codex CLI | Cursor |
-|---------------|-------------|-----------|--------|
-| Lookup (`locate`, `read`, `execute`) | `haiku`, medium | `gpt-6-luna`, low | `grok-4.7`, low |
-| Production (`implement`, `refactor`, `test`, `document`, `analyze`) | `sonnet`, medium | `gpt-6.1-sol` or `gpt-6-luna`, medium | `grok-4.7`, medium |
-| Judgment (`plan`, `review`, `debug`, `research`, `coordinate`) | `opus`, medium or high | `gpt-6.1-sol`, high | `grok-4.7`, high |
-| System (`*-system`, `architect`) | `opus`, high or xhigh | `gpt-6.1-sol` high; `gpt-6-astra` high for `architect` and `review-system` | `grok-4.7`, high or xhigh |
-| `design` | `sonnet`, high | `gpt-6.1-sol`, high | `claude-sonnet-5-5`, no effort (its effort levels in Cursor are unverified) |
+| Work and evidence | Codex candidate | When to reconsider |
+|---|---|---|
+| Repeated `locate`, `read`, `execute` with checkable output | GPT-6 Luna low | Reuse results for the same revision. Move interpretation to `analyze` and a failed check to `debug`. |
+| `document` from known facts | Luna medium | Route unresolved claims to research. |
+| `test` with a clear expected result | Luna high | Show that a known defect makes the test fail. A cross-service invariant belongs to `test-system`. |
+| `research`, bounded `refactor` | GPT-6.2 Sol medium | Limit the task to gathering evidence or preserving existing behavior. |
+| Implementation (`implement`, `implement-system`), triage (`analyze`, `analyze-system`), delivery coordination (`coordinate`) | GPT-6.3 Astra high | Use Astra for the decisions in these jobs. Keep repetitive fact gathering and prescribed checks separate. |
+| `plan`, `debug`, bounded `review`, `refactor-system`, `debug-system`, integration QA (`test-system`) | Sol high | Reproduce the failure and check contracts. Request independent review for high-consequence decisions. |
+| `design` for layout, hierarchy, typography and visual iteration | GPT-6.2 Sol high | Compare rendered output at target sizes. Route code implementation to Astra and test accessibility separately. |
+| `architect` for novel or ambiguous boundaries, `review-system` for consequential interactions | GPT-6.3 Astra high | Budget this work up front. A small change to payment retries, refund ordering, account isolation or irreversible migration may merit this route. Verify invariants independently. |
 
-Rules the mappings keep: latest generation only, with identifiers taken from vendor documentation; `gpt-6.1-sol` is never above `high`; Claude Fable 5.1 is not used (the watch list reviews it when a new Fable ships); Copilot and Gemini carry at most `high`; OpenCode seeds nothing until a provider family is chosen.
+For screenshot inspection alone, an explicit `gpt-6.1-terra:high` pair remains available on Codex. A job pin applies to every use of that profile in the Project. Use a separate preview and check the allowed pairs before changing it. The resolver cannot infer the task from an image.
 
-## Escalation
+Copilot and OpenCode with the OpenAI family also select Sol high for design and Astra high for implementation, triage and coordination. Copilot requests one required model per job. Cursor varies Grok effort and uses Sonnet for design. Gemini CLI keeps Flash for routine work and Pro for judgment.
 
-Each profile has a **step-up** pair for the case where the default failed. It is never applied automatically. Choose one of:
+### Claude Code
 
-| Mechanism | Effect |
-|-----------|--------|
-| `playbook.escalate: [debug, review]` | Those profiles resolve to the step-up pair on every channel that has one. |
-| `playbook.escalationAgents: true` | Playbook also writes a sibling `NAME-escalated` agent beside each profile agent that has a step-up, so a person or an orchestrator can choose the heavier agent for one task. |
+| Work | Requested alias and effort |
+|---|---|
+| Repeated reads, lookup and prescribed checks | Haiku medium |
+| Routine test writing, bounded refactoring and factual updates | Sonnet medium |
+| Research and visual work | Sonnet high |
+| Bounded debugging | Opus medium |
+| Implementation, triage, system analysis, delivery decisions, planning, review, integration QA and system refactoring | Opus high |
+| Architecture, cross-system implementation, system debugging and high-impact review | Opus xhigh |
 
-A profile whose default is already the strongest verified pair (for example `architect` on Codex) keeps it. The step-up for the hardest Claude class is `opus` at `max`; Codex steps up to `gpt-6-astra` at `high`.
+The target versions are Haiku, Sonnet and Opus 5.5. Check the [alias mapping and fallback behavior](https://code.claude.com/docs/en/model-config) for your account. Use an explicit pair such as `claude-opus-5-5:high` if that exact version is required. Verify it in the host. Keep status drafting on `document` when no delivery decision is needed. Escalate ambiguous contracts to `architect` and consequential payment reviews to `review-system`. Fable 5.2 is excluded from defaults and step-ups. It requires a separate, explicitly budgeted choice.
+
+OpenCode V1 inherits until the Project selects a family. With Anthropic it requests the corresponding 5.5 model ID without a variant. Check the actual effort. With Google it requests Helium high for implementation, triage and coordination and Neon high for system coding. Confirm availability and price before adopting these changes.
+
+## Preview and verify
+
+```bash
+sumr playbook profiles --channel codex --job implement --json
+sumr playbook profiles --channel claude --job implement --json
+sumr playbook profiles --channel claude --job implement-system --json
+sumr playbook profiles --channel codex --job review --json
+sumr playbook profiles --channel codex --job review-system --json
+sumr playbook sync --dry-run --json
+```
+
+`profiles` previews a job, not an installed agent. Read each row in this order:
+
+1. `candidate` is the routing table's default pair, or `null` if no table applies. The channel's evidence date describes that table, not a Project override.
+2. `source` says which setting won. An environment pair overrides a Project pair. Even a pair of two nulls pins inheritance and blocks escalation. Check `escalationRequested`, `escalated` and the remaining eligible `stepUp` to understand the `effective` pair.
+3. `written` shows what Playbook would write after host constraints. Check `warnings` if this differs from `effective`. For example, Cursor can omit the selected effort.
+4. `installed` and `actual` are always `null` here: neither was inspected. This does not mean an agent is absent. Compare the sync preview and warnings with the installed file, then verify the active model, effort, speed, usage and plan in the host.
+
+Stop if availability, substitution or cost is uncertain. CLI version, aliases, plan restrictions and automatic routing can affect execution.
+
+Use the Project's normal provider-aware sync command for provider-owned resources. A session launched directly, including Mission `run drive`, has separate controls. No profile changes the parent assistant, host defaults, permissions or approval gates.
+
+## Escalation and limits
+
+Fix missing input, unavailable tools, environment failures and blocked approvals at the source. A more expensive run cannot resolve them. For a reproducible missed invariant, contradictory trace or failed hypothesis, record the evidence, proposed change and verification method. Get human approval before spending beyond the agreed route, launching extra agents or changing the budget. Allow one bounded retry with new evidence, then stop for review. This is operator guidance. Playbook launches no agents.
+
+- `playbook.escalate: [debug, review]` requests the next pair **across all channels** on every sync until removed. Check pins and warnings first.
+- `playbook.escalationAgents: true` creates optional `NAME-escalated` siblings for eligible agents only. A host may auto-delegate. Keep this off if a person must authorize each launch. Descriptions cannot enforce access control.
+- `playbook.profileLimits` restricts exact agent pairs and supported command settings per channel. This example permits the Codex implementation and review routes while excluding Terra and higher reasoning levels. The Claude list permits the default aliases and Opus xhigh. Remove xhigh if it exceeds the budget. A Project restricted to Sol or Sonnet blocks the new Astra or Opus jobs until an operator approves a change or supplies an allowed pair.
+
+```yaml
+playbook:
+  profileLimits:
+    claude:
+      - { model: haiku, effort: medium }
+      - { model: sonnet, effort: medium }
+      - { model: sonnet, effort: high }
+      - { model: opus, effort: medium }
+      - { model: opus, effort: high }
+      - { model: opus, effort: xhigh }
+    codex:
+      - { model: gpt-6-luna, effort: low }
+      - { model: gpt-6-luna, effort: medium }
+      - { model: gpt-6-luna, effort: high }
+      - { model: gpt-6.2-sol, effort: medium }
+      - { model: gpt-6.2-sol, effort: high }
+      - { model: gpt-6.3-astra, effort: high }
+```
+
+An unlisted pair or inherited model on a restricted channel fails preflight, including an explicit escalation or environment override. There is no cheaper substitute. Unapproved optional siblings are omitted. Use `--job` to inspect one permitted job when a whole-channel listing includes blocked jobs. A listed `effort: null` allows host-managed effort. An omitted channel has no limit. Limits cover profile output only. Set provider spending caps, attempt and concurrency limits separately. Legacy tiers, host defaults, alias resolution, speed tiers, token counts and direct execution are outside this control.
+
+Keep duration, reasoning and speed separate. Use ordinary fixed effort for bounded tasks. Reserve explicit `ultra` on a verified Codex model for an approved, difficult unresolved problem where deeper search or parallel work justifies extra usage. No default or step-up selects it or `max`. Choose Persistent in the host for authorized long-running work with checkpoints, a deadline and a spend cap. Fast and Ultrafast are host speed options where supported. None of these session or speed options is a portable profile effort.
 
 ## Project Overrides
 
-An override is always a complete pair: both `model` and `effort`, with `null` meaning "set nothing". An effort with a `null` model is written on Claude Code and Codex agents (where the effort key works alone) and on Gemini as a thinking level; elsewhere it writes nothing. Cursor model ids may use only letters, digits, `.`, `-`, `_` and `/`, because Cursor does not resolve a quoted model value. Effort must be a level the channel can carry (Copilot and Gemini: low to high; Cursor: low to xhigh; Claude, Codex, OpenCode: low to max).
+An override is always a complete pair: both `model` and `effort`, with `null` meaning "set nothing". An effort with a `null` model is written on Claude Code and Codex agents (where the effort key works alone) and on Gemini as a thinking level; elsewhere it writes nothing. Cursor model ids may use only letters, digits, `.`, `-`, `_` and `/`, because Cursor does not resolve a quoted model value. Effort must be a level the channel can carry (Copilot and Gemini: low to high; Cursor: low to xhigh; Claude, Codex, OpenCode: low to max, plus explicit ultra on verified Codex models only).
 
 ```yaml
 playbook:
@@ -114,10 +176,10 @@ playbook:
 The environment can override one run with both variables set, using `null` for no effort:
 
 ```bash
-SUMR_PROFILE_MODEL_CLAUDE_REVIEW_SYSTEM=opus SUMR_PROFILE_EFFORT_CLAUDE_REVIEW_SYSTEM=max sumr playbook sync
+SUMR_PROFILE_MODEL_CLAUDE_REVIEW_SYSTEM=opus SUMR_PROFILE_EFFORT_CLAUDE_REVIEW_SYSTEM=high sumr playbook sync --dry-run
 ```
 
-Resolution order, highest first: escalation step-up, environment pair, Project pair, adapter policy. A half-set environment pair, an empty value, a multi-line model id, and a misspelled `SUMR_PROFILE_*` name are errors.
+A complete environment pair takes precedence over a Project pair. Either pin, including explicit nulls, takes precedence over escalation and adapter defaults. Without a seed or override the host decides. Limits still apply. Files written by a real sync with temporary environment settings keep those settings until resynced. A half-set environment pair, an empty value, a multi-line model id, and a misspelled `SUMR_PROFILE_*` name are errors.
 
 ## Evidence Freshness
 
@@ -125,7 +187,9 @@ Resolution order, highest first: escalation step-up, environment pair, Project p
 
 ## Migrating from modelTier and effort
 
-Replace `modelTier` and `effort` with one profile. Existing Topics keep working and validate with a deprecation warning until a separately approved release removes the legacy fields. Playbook does not rewrite Topics you own.
+Replace `modelTier` and `effort` with one profile. Existing Topics keep working and validate with a deprecation warning until a separately approved release removes the legacy fields. Playbook does not rewrite Topics you own. Before upgrading a provider that changes a Topic to a profile, inventory `SUMR_MODEL_*` and `playbook.models` pins. For a migrated team-member that formerly declared just a tier, replace it with `profile` and record the old tier as `replacesModelTier`. Omit this field on new agents. The previous adapter's model defaults never carry over.
+
+With that marker, a complete job pair wins first. Otherwise an explicit tier environment pin wins over a tier Project pin, keeps the old Codex tier effort or host-managed effort elsewhere, and disables escalation. Limits still apply. `profiles` shows job policy and flags channels with pins. Sync warnings name individual agents that kept a pin. Migrate to complete job pairs deliberately. Upgrade Playbook before providers that use the marker, preview every affected channel and keep the previous provider and configuration together for rollback.
 
 | Legacy intent | Starting profile |
 |---------------|------------------|

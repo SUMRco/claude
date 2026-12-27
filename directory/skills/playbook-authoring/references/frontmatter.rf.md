@@ -98,6 +98,7 @@ boundary and does not guarantee a model will select the skill for every task.
 |-------|------|---------|
 | `tags` | `string[]` | Freeform labels for human scanning only |
 | `profile` | one job profile | The single execution selector. Names the job a Topic owns; Playbook resolves the native model and effort per channel. See [Job Profiles](job-profiles.rf.md). |
+| `replacesModelTier` | `reasoning \| coding \| fast` | Migration only. Record the previous tier of a team-member that now has a profile to preserve explicit model pins. |
 | `modelTier` | `reasoning \| coding \| fast` | **Deprecated; use `profile`.** Model class for team-member/agent topics. Resolved to a concrete model per channel. |
 | `effort` | `low \| medium \| high` | **Deprecated; use `profile`.** Reasoning depth for team-member/agent topics. Channels that support effort emit their native knob. |
 | `access` | `read-only \| write \| full` | Permission posture. Channels translate it into their sandbox, tool, or permission model. |

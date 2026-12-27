@@ -30,21 +30,25 @@ output; do not reconstruct preset defaults from this document or from memory.
    revision/fingerprint-bound control after the user approves. Use `approve --grant <grant-id>` only for a re-approval an
    active autonomy grant covers (`sumr mission autonomy show`); push a PR-feedback fix without asking only under
    `pr_feedback_push`, to the recorded branch, never as a force push, and name the grant id in `pr feedback resolve --reason`.
+   Create the pull request without asking only under `pr_creation`, with `pr <key> --create --grant <grant-id>`; when it refuses, ask.
 
    In Claude Code, when the Artifact tool is available and the run plans one work item, ask once per session before drafting whether the user
    wants a visual plan Artifact. On yes, build it after registering the plan and before the approval
    presentation, as the Visual Plan reference in the mission-workflow skill explains.
 
-5. For each accepted-plan task, use `task start`, `task submit`, `verify record`, structured
-   `review` imports, `finding resolve` plus re-review when needed, then `task complete`.
+5. For each accepted-plan task, use `task start`, `task submit`, `verify record` for its targeted checks, structured
+   `review` imports, `finding resolve` plus re-review when needed, then `task complete`. When every task is done, run the
+   plan's Validation checks once on the final head and `verify record` the Mission receipt.
 6. Use Mission reports only for remaining mission-level research, handoff, validation, and quality
    evidence.
 7. Use `sumr mission pr <key> --preview` before asking to create a PR. Once it exists, run
    `sumr mission pr status <key>` and follow it until the pull request is `ready`.
 8. Park the Mission, not the goal: when a Mission waits on a person, record it and take the next ready one in the goal, and end a turn
    only when no ready work in the goal remains. A worker that holds one Mission reports the wait to its controller. An approved plan needs no worktree question.
-9. Record `finish` before close. Never push, create PRs, mutate work providers, merge, deploy, or
+9. Record `finish` and show the cleanup inventory before close. Never push, create PRs, mutate work providers, merge, deploy, or
    remove a workspace without the separate authority that owns that action.
+10. At the end of delivery, including `basic`, follow **Delivery session wrap-up** in the Closeout reference
+    of the mission-workflow skill. Only the top-level agent offers the check, not a worker or planner.
 
 When no ready work remains and questions wait, publish the decision brief (the Decision Brief reference in the mission-workflow skill) before stopping, and apply the answers file with `sumr mission question answer --from`.
 
