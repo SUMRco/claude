@@ -7,12 +7,15 @@
         "import": "bun run scripts/import.ts",
         "sync": "sumr playbook sync --channel claude",
         "build": "bun run scripts/import.ts",
+        "typecheck": "bun check --no-script",
         "validate": "claude plugin validate . && claude plugin validate dist && claude plugin validate directory"
     },
     "engines": {
         "bun": ">=1.5.0"
     },
     "devDependencies": {
-        "@sumrco/cli": "0.8.0"
+        "@sumrco/cli": "0.8.0",
+        "@types/bun": "1.5.0",
+        "typescript": "7.1.2"
     }
 }
