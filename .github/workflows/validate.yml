@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Typecheck marketplace scripts
+        run: bun run typecheck
+
       - name: Activate SUMR modules
         run: |
           bunx sumr kontract init --json --quiet || bunx sumr kontract init --json
